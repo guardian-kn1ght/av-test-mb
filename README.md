@@ -1,0 +1,137 @@
+# AV Sample Test Harness
+
+A PowerShell harness for **defensive** testing of an antivirus endpoint engine
+against real malware samples from [MalwareBazaar](https://bazaar.abuse.ch/) plus
+a safe EICAR control.
+
+> **Warning:** this tool downloads and can execute live malware. Use it only on
+> systems and samples you are authorized to test, and only inside a disposable,
+> snapshotted virtual machine with egress blocked during detonation. Never run
+> it on a production workstation.
+
+## What it does
+
+1. Queries MalwareBazaar by tag, signature, or SHA256 (or reads a hash list).
+2. Downloads the password-protected ZIPs directly from the API.
+3. Extracts them with 7-Zip or WinRAR (`infected` password).
+4. Verifies the staged file hash against the expected SHA256.
+5. Numbers the primary payload (`001_original.msi`, `002_...`).
+6. Optionally scans with Microsoft Defender or your own scanner command.
+7. Optionally executes the payload with a hard timeout and process-tree kill.
+8. Writes CSV/JSON reports and removes staged samples unless `-KeepSamples`.
+
+## Requirements
+
+- Windows 10/11 with PowerShell 5.1+
+- 7-Zip **or** WinRAR (7-Zip is preferred when both are installed)
+- A free abuse.ch Auth-Key from <https://auth.abuse.ch/>
+
+## Quick start
+
+Run the safe EICAR control first:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider Eicar -ScanWithDefender
+```
+
+Set the API key for the current session only:
+
+```powershell
+$env:MB_AUTH_KEY = Read-Host 'Paste abuse.ch Auth-Key'
+```
+
+Download and stage a small batch:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue msi `
+    -Skip 500 -Limit 500 -KeepSamples
+```
+
+Add `-ScanWithDefender` to scan each staged file, or `-ScanCommand` to invoke
+your own scanner CLI:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue msi `
+    -Skip 500 -Limit 500 -ScanCommand 'C:\av\avcli.exe scan --path {file}' -KeepSamples
+```
+
+Execution is double-gated and should only be used inside a snapshotted VM:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query hash `
+    -QueryValue <sha256> -Execute -ConfirmIsolatedVm
+```
+
+## Pagination
+
+The MalwareBazaar API has no page/offset parameter. It returns the newest
+results first (maximum 1,000), so the website's pages are reproduced with
+`-Skip`:
+
+```powershell
+# Site pages are 250 entries each: pages 3-4 = entries 501-1000
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue msi `
+    -Skip 500 -Limit 500 -KeepSamples
+```
+
+For exact leftovers, put one SHA256 per line in a file:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -HashFile .\msi-leftovers.txt -Limit 100
+```
+
+## Naming
+
+The primary payload in each sample directory is renamed with a zero-padded
+sample number:
+
+```
+av-harness\<run-id>\samples\sample-1-malwarebazaar\001_setup.msi
+av-harness\<run-id>\samples\sample-2-malwarebazaar\002_invoice.msi
+```
+
+Only the file matching the expected SHA256 (or the first runnable file) is
+renamed; sidecar files keep their original names. Use `-KeepOriginalNames` to
+disable numbering. Downloaded ZIPs keep their SHA256 name for integrity.
+
+## Reports
+
+Reports are written to `%USERPROFILE%\av-harness\<run-id>\reports\`:
+
+- `summary.csv` - one row per sample, including the staged filename
+- `run.json` - full details, hashes, scan results, detections, execution result
+
+A transcript is kept at `<run-id>\harness.log`.
+
+## API key handling
+
+The key is read from `$env:MB_AUTH_KEY` (or `-AuthKey`) and sent only in the
+`Auth-Key` HTTP header. It is never written to reports or console output, and
+must never be committed to this repository.
+
+If a key is ever exposed, revoke and regenerate it at
+<https://auth.abuse.ch/>.
+
+## Extending for your AV
+
+- Replace `Get-DefenderDetections` with your product's log/telemetry parser.
+- Use `-ScanCommand` to call your scanner CLI.
+- Extend `Invoke-SampleExecution` for process-tree, registry, and file-system
+  monitoring.
+- Extend `Select-PrimaryFile` if you need document or installer-specific logic.
+
+## Limitations
+
+- No network simulation, persistence checks, or multi-process behavioural
+  monitoring yet.
+- MSI payloads are launched through the shell association; `msiexec` may detach
+  before the timeout is applied.
+- Samples that depend on their own filename may behave differently after
+  numbering.
+- Staged files are deleted after each run unless `-KeepSamples` is used.
+
+## Authorized use
+
+MalwareBazaar is a service for defenders and researchers. Only download and
+execute samples you are legally authorized to handle, and follow abuse.ch's
+fair-use terms. The authors are not responsible for misuse or damage.

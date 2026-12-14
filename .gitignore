@@ -1,0 +1,15 @@
+# Harness output
+av-harness/
+samples/
+zips/
+reports/
+*.zip
+
+# Secrets and logs
+.env
+*.key
+*.log
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
