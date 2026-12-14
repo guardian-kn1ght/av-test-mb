@@ -305,7 +305,27 @@ function Invoke-MbApi {
     }
 
     $headers = @{ 'Auth-Key' = $script:AuthKey }
-    $response = Invoke-RestMethod -Uri $script:MbApi -Method Post -Body $Body -Headers $headers -UserAgent 'av-harness-foundation/0.1'
+    try {
+        $response = Invoke-RestMethod -Uri $script:MbApi -Method Post -Body $Body -Headers $headers -UserAgent 'av-harness-foundation/0.1'
+    } catch {
+        $detail = ''
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+            $detail = [string]$_.ErrorDetails.Message
+        } elseif ($_.Exception.Response) {
+            try {
+                $stream = $_.Exception.Response.GetResponseStream()
+                $reader = New-Object System.IO.StreamReader($stream)
+                $detail = $reader.ReadToEnd()
+                $reader.Dispose()
+            } catch { }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($detail)) {
+            $detail = $detail.Trim()
+            if ($detail.Length -gt 500) { $detail = $detail.Substring(0, 500) + '...' }
+            throw ('MalwareBazaar rejected the request: {0}' -f $detail)
+        }
+        throw
+    }
 
     if ($response.query_status -ne 'ok') {
         throw ('MalwareBazaar query failed: {0}' -f $response.query_status)
@@ -993,7 +1013,7 @@ $script:ReportsDir = $null
 $script:ArchiveTool = $null
 $script:TranscriptStarted = $false
 $script:MbApi = 'https://mb-api.abuse.ch/api/v1/'
-$script:AuthKey = $AuthKey
+$script:AuthKey = ([string]$AuthKey).Trim()
 $ProgressPreference = 'SilentlyContinue'
 
 $runStartedAt = Get-Date

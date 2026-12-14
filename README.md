@@ -144,6 +144,21 @@ prompt message. Check without printing the key:
 if ([string]::IsNullOrWhiteSpace($env:MB_AUTH_KEY)) { 'KEY MISSING' } else { 'KEY SET' }
 ```
 
+### "403 Forbidden" or `unknown_auth_key`
+
+The API did not recognize the key. It may have been revoked, regenerated, or
+copied with extra whitespace. Create a new key at <https://auth.abuse.ch/> and
+test it directly:
+
+```powershell
+curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
+  -H "Auth-Key: $env:MB_AUTH_KEY" `
+  -d "query=get_taginfo&tag=msi&limit=1"
+```
+
+A valid key returns `"query_status": "ok"`. `unknown_auth_key` means the key is
+not active and must be replaced.
+
 ## Limitations
 
 - No network simulation, persistence checks, or multi-process behavioural
