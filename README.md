@@ -183,6 +183,33 @@ For an older set, collect the SHA256 values and pass them with `-HashFile`. If
 even a small query returns 502, wait and retry; the service may be temporarily
 unavailable.
 
+### Extraction hangs at "Extracting ... with WinRAR"
+
+WinRAR is a GUI program and can wait on a hidden dialog for a damaged archive or
+an unexpected password. Stop the run, kill WinRAR, install 7-Zip, and retry.
+The harness detects 7-Zip automatically and prefers it:
+
+```powershell
+Get-Process WinRAR -ErrorAction SilentlyContinue | Stop-Process -Force
+winget install --id 7zip.7zip -e
+```
+
+The updated harness also kills a stalled WinRAR after 180 seconds and records a
+staging error instead of hanging forever.
+
+### Some downloads return 403
+
+The harness skips samples that the download API refuses and continues. Check the
+error text printed by the updated script:
+
+- `unknown_auth_key` - the Auth-Key is no longer valid.
+- `file_not_found` - the sample is no longer downloadable.
+- A rate/quota message - wait before retrying; the API allows about 2,000
+  downloads per IP per day.
+
+For a first run, use a small batch such as `-Limit 5` to confirm extraction and
+scanning before downloading hundreds of samples.
+
 ## Limitations
 
 - No network simulation, persistence checks, or multi-process behavioural

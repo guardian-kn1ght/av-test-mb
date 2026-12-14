@@ -208,9 +208,15 @@ function Expand-WithArchiveTool {
     )
 
     if ($Tool.Name -eq 'WinRAR') {
-        # WinRAR is a GUI process; -inul prevents dialogs and -Wait keeps it synchronous.
+        # WinRAR is a GUI process and can wait on a hidden dialog, so enforce a timeout.
         $arguments = 'x -pinfected -o+ -y -inul "{0}" "{1}\"' -f $ZipPath, $Destination
-        $process = Start-Process -FilePath $Tool.Path -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+        $process = Start-Process -FilePath $Tool.Path -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        $timeoutMs = 180000
+        if (-not $process.WaitForExit($timeoutMs)) {
+            try { & taskkill.exe /PID $process.Id /T /F 2>$null | Out-Null } catch { }
+            try { $process.Kill() } catch { }
+            throw ('WinRAR timed out after {0} seconds extracting {1}. Install 7-Zip for reliable non-interactive extraction.' -f ($timeoutMs / 1000), (Split-Path -Leaf $ZipPath))
+        }
         return [pscustomobject]@{
             ExitCode = $process.ExitCode
             Output   = @()
@@ -373,7 +379,31 @@ function Save-MalwareBazaarSample {
             throw ('Server did not return a ZIP. Response: {0}' -f $message)
         }
     } catch {
-        Write-Note ('Download failed for {0}: {1}' -f $shortHash, $_.Exception.Message) 'Red'
+        $detail = ''
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+            $detail = [string]$_.ErrorDetails.Message
+        } elseif ($_.Exception.Response) {
+            try {
+                $stream = $_.Exception.Response.GetResponseStream()
+                $reader = New-Object System.IO.StreamReader($stream)
+                $detail = $reader.ReadToEnd()
+                $reader.Dispose()
+            } catch { }
+        }
+        if ([string]::IsNullOrWhiteSpace($detail) -and (Test-Path -LiteralPath $zipPath)) {
+            $detail = Get-Content -LiteralPath $zipPath -Raw -ErrorAction SilentlyContinue
+        }
+        if (-not [string]::IsNullOrWhiteSpace($detail)) {
+            $detail = $detail.Trim()
+            if ($detail.Length -gt 300) { $detail = $detail.Substring(0, 300) + '...' }
+        }
+
+        $message = 'Download failed for {0}: {1}' -f $shortHash, $_.Exception.Message
+        if (-not [string]::IsNullOrWhiteSpace($detail)) {
+            $message += ' | ' + $detail
+        }
+        Write-Note $message 'Red'
+
         if (Test-Path -LiteralPath $zipPath) {
             Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
         }
