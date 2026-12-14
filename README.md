@@ -112,6 +112,14 @@ must never be committed to this repository.
 If a key is ever exposed, revoke and regenerate it at
 <https://auth.abuse.ch/>.
 
+To replace a key, clear the old value from the current session first, then paste
+the new key at the prompt:
+
+```powershell
+Remove-Item Env:MB_AUTH_KEY -ErrorAction SilentlyContinue
+$env:MB_AUTH_KEY = Read-Host 'Paste the NEW abuse.ch Auth-Key'
+```
+
 ## Extending for your AV
 
 - Replace `Get-DefenderDetections` with your product's log/telemetry parser.
