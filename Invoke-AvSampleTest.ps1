@@ -308,6 +308,11 @@ function Invoke-MbApi {
     try {
         $response = Invoke-RestMethod -Uri $script:MbApi -Method Post -Body $Body -Headers $headers -UserAgent 'av-harness-foundation/0.1'
     } catch {
+        $status = 0
+        if ($_.Exception.Response) {
+            try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        }
+
         $detail = ''
         if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
             $detail = [string]$_.ErrorDetails.Message
@@ -322,6 +327,16 @@ function Invoke-MbApi {
         if (-not [string]::IsNullOrWhiteSpace($detail)) {
             $detail = $detail.Trim()
             if ($detail.Length -gt 500) { $detail = $detail.Substring(0, 500) + '...' }
+        }
+
+        if ($status -eq 502) {
+            $hint = 'MalwareBazaar returned 502 Bad Gateway. The community API can fail when limit=1000 is requested; use -Skip 0 -Limit 500 (newest batch) or -HashFile, and retry if the service is temporarily down.'
+            if (-not [string]::IsNullOrWhiteSpace($detail)) {
+                $hint += ' Server response: ' + $detail
+            }
+            throw $hint
+        }
+        if (-not [string]::IsNullOrWhiteSpace($detail)) {
             throw ('MalwareBazaar rejected the request: {0}' -f $detail)
         }
         throw

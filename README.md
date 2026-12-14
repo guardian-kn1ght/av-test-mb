@@ -167,6 +167,22 @@ curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
 A valid key returns `"query_status": "ok"`. `unknown_auth_key` means the key is
 not active and must be replaced.
 
+### "502 Bad Gateway"
+
+The community API is known to return 502 for `get_taginfo` / `get_siginfo`
+requests with `limit=1000`. The harness requests `Skip + Limit` entries, so
+`-Skip 500 -Limit 500` triggers it. The API has no offset parameter; run the
+newest batch instead:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue msi `
+    -Limit 500 -KeepSamples
+```
+
+For an older set, collect the SHA256 values and pass them with `-HashFile`. If
+even a small query returns 502, wait and retry; the service may be temporarily
+unavailable.
+
 ## Limitations
 
 - No network simulation, persistence checks, or multi-process behavioural
