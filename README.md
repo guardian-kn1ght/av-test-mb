@@ -120,6 +120,30 @@ If a key is ever exposed, revoke and regenerate it at
   monitoring.
 - Extend `Select-PrimaryFile` if you need document or installer-specific logic.
 
+## Troubleshooting
+
+### "running scripts is disabled on this system"
+
+Windows blocks downloaded, unsigned scripts by default. Allow it for the current
+PowerShell window only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+Unblock-File .\Invoke-AvSampleTest.ps1
+```
+
+Do not change the machine-wide policy just for this harness.
+
+### "MalwareBazaar requires an Auth-Key"
+
+`Read-Host` displays a prompt and waits for input. Paste the key **at the
+prompt** and press Enter; text placed after `Read-Host` in quotes is only the
+prompt message. Check without printing the key:
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($env:MB_AUTH_KEY)) { 'KEY MISSING' } else { 'KEY SET' }
+```
+
 ## Limitations
 
 - No network simulation, persistence checks, or multi-process behavioural
