@@ -2,7 +2,7 @@
 
 Measure how often a browser extension blocks real MalwareBazaar samples when the
 site's **download** link is clicked. The tool opens each sample page in a real
-Chrome/Edge window with the extension enabled, clicks the download link, and
+Chrome/Edge/Brave window with the extension enabled, clicks the download link, and
 checks whether the file was allowed to land in an output folder.
 
 > **Warning:** this downloads live malware. Use a disposable, snapshotted
@@ -30,7 +30,7 @@ the test browser.
 ## Requirements
 
 - Windows 10/11
-- Chrome or Edge
+- Chrome, Edge, or Brave
 - Node.js LTS
 - The extension under test, installed in a dedicated browser profile
 - A MalwareBazaar account if the site asks you to log in
@@ -52,7 +52,7 @@ cd .\browser-extension-test
 .\Start-TestBrowser.ps1 -Browser Chrome
 ```
 
-Use `-Browser Edge` instead if the extension is installed in Edge.
+Use `-Browser Edge` or `-Browser Brave` if the extension is installed there.
 
 In the browser window that opens:
 
@@ -66,7 +66,7 @@ The browser is listening on `http://127.0.0.1:9222` for the test script. This
 profile is persistent, so you only need to install the extension and complete
 the hCaptcha once.
 
-> Do not use your everyday Chrome/Edge profile for this. Current Chrome versions
+> Do not use your everyday browser profile for this. Current Chrome versions
 > restrict remote debugging on the default profile, and the test should not mix
 > live samples with normal browsing.
 
@@ -172,7 +172,7 @@ than 120 seconds to arrive.
 A browser extension can cancel a download in several ways. The harness counts
 these as blocked:
 
-- Chrome/Edge reports the download as canceled.
+- Chromium reports the download as canceled.
 - The download link is clicked but no download starts.
 - The download completes, but the file is removed or quarantined within the
   settle window.
@@ -184,7 +184,7 @@ has its own log or notification page, compare those entries with the CSV.
 
 ## Troubleshooting
 
-### "Could not connect to Chrome/Edge at 127.0.0.1:9222"
+### "Could not connect to Chrome/Edge/Brave at 127.0.0.1:9222"
 
 Start the test browser first, and keep it open:
 

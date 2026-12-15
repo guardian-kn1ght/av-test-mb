@@ -13,7 +13,7 @@ solve the hCaptcha if asked.
 .\Start-TestBrowser.ps1 -Browser Chrome
 #>
 param(
-    [ValidateSet('Chrome', 'Edge')]
+    [ValidateSet('Chrome', 'Edge', 'Brave')]
     [string]$Browser = 'Chrome',
 
     [string]$ProfileDir = (Join-Path $env:USERPROFILE 'av-extension-profile'),
@@ -36,6 +36,17 @@ function Find-Browser {
         }
         if ($env:LOCALAPPDATA) {
             $candidates += Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe'
+        }
+    }
+    elseif ($Name -eq 'Brave') {
+        if ($env:ProgramFiles) {
+            $candidates += Join-Path $env:ProgramFiles 'BraveSoftware\Brave-Browser\Application\brave.exe'
+        }
+        if (${env:ProgramFiles(x86)}) {
+            $candidates += Join-Path ${env:ProgramFiles(x86)} 'BraveSoftware\Brave-Browser\Application\brave.exe'
+        }
+        if ($env:LOCALAPPDATA) {
+            $candidates += Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\Application\brave.exe'
         }
     }
     else {

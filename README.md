@@ -23,7 +23,7 @@ a safe EICAR control.
 ## Browser-extension testing
 
 The `browser-extension-test` folder contains a separate harness that measures
-whether a Chrome/Edge extension blocks MalwareBazaar downloads. It opens each
+whether a Chrome/Edge/Brave extension blocks MalwareBazaar downloads. It opens each
 sample page in a real browser, clicks the download link, and records blocked vs.
 successful downloads:
 
