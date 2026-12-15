@@ -317,6 +317,26 @@ Controlled folder access** and allow `C:\Program Files\nodejs\node.exe`. Prefer
 allowing Node.js or using a non-protected output folder over disabling
 protection. The failed run folder contains no tested samples and can be deleted.
 
+### Every sample is `BLOCKED (no-download-started)`
+
+This means the first click did not produce a download. Check the failure
+artifacts in `blocked-pages\<hash>.png`:
+
+- If the screenshot shows the blue **Download** button on the
+  `/download/<hash>/` confirmation page, update `extension-download-test.js`.
+  Current versions click that button in the same tab or a new tab.
+- If it shows an hCaptcha or login page, complete it in the test browser. The
+  script prints an `ACTION:` prompt and waits up to five minutes.
+- If it shows an extension warning or block page, the extension blocked the page
+  before the download could start. Try `-Mode direct` to see whether the
+  download endpoint is also blocked, but that may still be page-level
+  protection rather than a file scan.
+
+The console prints `no final Download button:` or `no /download page appeared`
+when it cannot find the confirmation page, including the page URL and
+hCaptcha/login flags. Include that line and the screenshot when reporting a
+false block.
+
 ### "Could not connect to Chrome/Edge/Brave at 127.0.0.1:9222"
 
 Start the test browser first, and keep it open:

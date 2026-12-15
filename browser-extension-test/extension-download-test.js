@@ -588,23 +588,75 @@ async function clickDownloadLink(page, hash) {
   }, hash);
 }
 
-async function clickFinalDownloadButton(page, hash, timeoutMs = 8000) {
+async function clickFinalDownloadButton(
+  context,
+  currentPage,
+  hash,
+  timeoutMs = 15000,
+  hasDownloadStarted = () => false
+) {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (page.isClosed()) {
+  let humanDeadline = null;
+  let lastSeen = null;
+  let lastMessage = '';
+
+  while (Date.now() < deadline || (humanDeadline && Date.now() < humanDeadline)) {
+    if (hasDownloadStarted()) {
       return null;
     }
-    if (/\/download\//i.test(page.url())) {
-      const info = await pageInfo(page);
-      if (info.hasDownload && !info.checking && !info.login) {
-        const clicked = await clickDownloadLink(page, hash);
+
+    const pages = context.pages().filter((candidate) => !candidate.isClosed());
+    const ordered = [currentPage, ...pages.filter((candidate) => candidate !== currentPage)]
+      .filter((candidate) => candidate && !candidate.isClosed());
+
+    for (const candidate of ordered) {
+      const url = candidate.url();
+      if (!/\/download\//i.test(url) || !url.includes(`/download/${hash}`)) {
+        continue;
+      }
+
+      const info = await pageInfo(candidate);
+      lastSeen = { page: candidate, info, url };
+
+      if (info.checking || info.login) {
+        if (!humanDeadline) {
+          humanDeadline = Date.now() + 300000;
+        }
+        if (Date.now() >= humanDeadline) {
+          return { page: candidate, clicked: null, info };
+        }
+        const message = info.checking
+          ? 'ACTION: solve the hCaptcha checkbox on the download page in the test browser window.'
+          : 'ACTION: log in to MalwareBazaar in the test browser window.';
+        if (message !== lastMessage) {
+          console.log(`  ${message}`);
+          lastMessage = message;
+        }
+        await sleep(2000);
+        break;
+      }
+
+      if (info.hasDownload) {
+        const clicked = await clickDownloadLink(candidate, hash);
         if (clicked.ok) {
-          return clicked;
+          return { page: candidate, clicked, info };
         }
       }
     }
+
     await sleep(500);
   }
+
+  if (lastSeen) {
+    console.log(
+      `  no final Download button: ${lastSeen.url} ` +
+      `(hasDownload=${lastSeen.info.hasDownload}, ` +
+      `checking=${lastSeen.info.checking}, login=${lastSeen.info.login})`
+    );
+    return { page: lastSeen.page, clicked: null, info: lastSeen.info };
+  }
+
+  console.log(`  no /download page appeared after click (current: ${currentPage.url()})`);
   return null;
 }
 
@@ -811,11 +863,20 @@ async function main() {
         console.log(`  clicked: ${clicked.info.text || clicked.info.href || clicked.info.tag}`);
 
         // MalwareBazaar often shows an intermediate /download/<hash>/ page with
-        // a second Download button. Click it too, otherwise no file starts.
-        const finalClick = await clickFinalDownloadButton(page, hash);
+        // a second Download button. It may open in the same tab or a new tab.
+        const finalClick = await clickFinalDownloadButton(
+          context,
+          page,
+          hash,
+          undefined,
+          () => watcher.events.length > eventStart
+        );
         if (finalClick) {
+          page = finalClick.page;
           record.page_url = page.url();
-          console.log(`  clicked: ${finalClick.info.text || finalClick.info.href || finalClick.info.tag}`);
+          if (finalClick.clicked) {
+            console.log(`  clicked: ${finalClick.clicked.info.text || finalClick.clicked.info.href || finalClick.clicked.info.tag}`);
+          }
         }
 
         const outcome = await waitForDownloadWithHumanActions(
@@ -878,10 +939,19 @@ async function main() {
         const eventStart = watcher.mark();
 
         // A direct /download/<hash>/ URL can still be the confirmation page.
-        const finalClick = await clickFinalDownloadButton(page, hash);
+        const finalClick = await clickFinalDownloadButton(
+          context,
+          page,
+          hash,
+          undefined,
+          () => watcher.events.length > eventStart
+        );
         if (finalClick) {
+          page = finalClick.page;
           record.page_url = page.url();
-          console.log(`  clicked: ${finalClick.info.text || finalClick.info.href || finalClick.info.tag}`);
+          if (finalClick.clicked) {
+            console.log(`  clicked: ${finalClick.clicked.info.text || finalClick.clicked.info.href || finalClick.clicked.info.tag}`);
+          }
         }
 
         const outcome = await waitForDownloadWithHumanActions(
