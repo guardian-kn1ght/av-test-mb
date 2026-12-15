@@ -1,0 +1,244 @@
+# Browser-Extension Download Test
+
+Measure how often a browser extension blocks real MalwareBazaar samples when the
+site's **download** link is clicked. The tool opens each sample page in a real
+Chrome/Edge window with the extension enabled, clicks the download link, and
+checks whether the file was allowed to land in an output folder.
+
+> **Warning:** this downloads live malware. Use a disposable, snapshotted
+> Windows VM only. Do not run it on a production workstation, and do not open
+> successful downloads outside the VM.
+
+## What it does
+
+- Reads SHA256 hashes from filenames such as
+  `C:\Users\win10\Desktop\zips\3c3fec...` (the folder in the screenshot).
+- Opens `https://bazaar.abuse.ch/sample/<hash>/` in the test browser.
+- Clicks the site's **download sample** link.
+- Watches the browser's download events and the output folder.
+- Records one of three outcomes:
+  - `downloaded` - the file completed and stayed in the output folder.
+  - `blocked` - the download was canceled, never started, or the file
+    disappeared after completion.
+  - `error` - hCaptcha/login was not completed, the page had no download link,
+    or another non-extension error occurred.
+- Saves successful files as `<hash>.zip` and writes a CSV/JSON report.
+
+The extension is **not** disabled, bypassed, or inspected. It runs normally in
+the test browser.
+
+## Requirements
+
+- Windows 10/11
+- Chrome or Edge
+- Node.js LTS
+- The extension under test, installed in a dedicated browser profile
+- A MalwareBazaar account if the site asks you to log in
+
+Install Node.js once:
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+```
+
+Close and reopen PowerShell after installation.
+
+## One-time browser setup
+
+Start a browser with its own profile and a local DevTools port:
+
+```powershell
+cd .\browser-extension-test
+.\Start-TestBrowser.ps1 -Browser Chrome
+```
+
+Use `-Browser Edge` instead if the extension is installed in Edge.
+
+In the browser window that opens:
+
+1. Install or enable the extension under test **in this profile**. This is a
+   separate profile from your normal browsing profile.
+2. Log in to MalwareBazaar if needed.
+3. Complete the hCaptcha checkbox once.
+4. Leave the browser open.
+
+The browser is listening on `http://127.0.0.1:9222` for the test script. This
+profile is persistent, so you only need to install the extension and complete
+the hCaptcha once.
+
+> Do not use your everyday Chrome/Edge profile for this. Current Chrome versions
+> restrict remote debugging on the default profile, and the test should not mix
+> live samples with normal browsing.
+
+## Run the test
+
+If Windows blocks the downloaded scripts, allow them for the current PowerShell
+window only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+Unblock-File .\Start-TestBrowser.ps1, .\Test-ExtensionDownloads.ps1
+```
+
+Open a **second** PowerShell window:
+
+```powershell
+cd .\browser-extension-test
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips"
+```
+
+Pilot with five samples first:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
+```
+
+If the extension blocks the sample page before the download link appears, or if
+you want to test the direct download endpoint, use:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Mode direct
+```
+
+`direct` opens `https://bazaar.abuse.ch/download/<hash>/` instead of the sample
+page. The browser extension still inspects the download, but this skips the
+page's download-link UI.
+
+## Output
+
+Each run creates a timestamped folder:
+
+```text
+C:\Users\win10\Desktop\extension-downloads\run-2026-12-15_09-45-00\
+  downloads\              successfully downloaded files, named <hash>.zip
+  reports\results.csv     one row per hash
+  reports\summary.json    counts and full details
+  blocked-pages\          screenshots/HTML for blocked/error pages
+```
+
+The console summary looks like:
+
+```text
+=== SUMMARY ===
+Tested:     61/61
+Downloaded: 12
+Blocked:    47
+Errors:     2
+```
+
+`Blocked` is the number the extension appears to have caught. `Errors` are
+separate because a captcha/login/page failure is not proof that the extension
+blocked anything.
+
+### Get a baseline first
+
+Chrome Safe Browsing (or Edge SmartScreen) can also cancel a download. To avoid
+crediting the extension for a browser-level block, run a small batch with the
+extension **disabled** in the same test profile, then enable it and repeat:
+
+```powershell
+# 1. Disable the extension in chrome://extensions or edge://extensions.
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\Desktop\extension-downloads-baseline"
+
+# 2. Re-enable the extension and run the same 10 hashes into a separate folder.
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\Desktop\extension-downloads-with-extension"
+```
+
+Downloads blocked in the second run but successful in the baseline are the
+strongest evidence that the extension itself caught them. Treat single-run
+counts as a browser-stack result, not guaranteed extension telemetry.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `-HashDir` | Folder whose filenames contain SHA256 hashes. Default: `%USERPROFILE%\Desktop\zips` |
+| `-HashFile` | Optional text file with one SHA256 per line |
+| `-OutDir` | Output root. Default: `%USERPROFILE%\Desktop\extension-downloads` |
+| `-Port` | DevTools port. Default: `9222` |
+| `-TimeoutSeconds` | Per-download wait. Default: `120` |
+| `-StartTimeoutSeconds` | Max wait for a download to begin. Default: `30` |
+| `-SettleSeconds` | Extra wait before checking whether the extension removed the file. Default: `5` |
+| `-DelaySeconds` | Delay between samples. Default: `3` |
+| `-Limit` | Test only the first N hashes |
+| `-Mode page\|direct` | Page with download link, or direct `/download/` URL |
+| `-NoScreenshots` | Skip screenshots/HTML for failures |
+
+For larger files, increase `-TimeoutSeconds`. A 155 MB sample can take longer
+than 120 seconds to arrive.
+
+## What counts as "blocked"
+
+A browser extension can cancel a download in several ways. The harness counts
+these as blocked:
+
+- Chrome/Edge reports the download as canceled.
+- The download link is clicked but no download starts.
+- The download completes, but the file is removed or quarantined within the
+  settle window.
+
+Without extension-specific telemetry, "no file appeared" is not a perfect
+attribution: the site or the network can also fail. The CSV records the reason
+and the failure screenshots so you can verify ambiguous cases. If the extension
+has its own log or notification page, compare those entries with the CSV.
+
+## Troubleshooting
+
+### "Could not connect to Chrome/Edge at 127.0.0.1:9222"
+
+Start the test browser first, and keep it open:
+
+```powershell
+.\Start-TestBrowser.ps1 -Browser Chrome
+```
+
+If port 9222 is already used by another browser, use `-Port 9223` for both
+scripts.
+
+### hCaptcha keeps appearing
+
+Complete the checkbox in the test browser. The script prints a prompt and waits
+up to five minutes on the first sample. If the challenge reappears on every
+sample, the profile's cookie is not being kept; check that you started the
+browser with `Start-TestBrowser.ps1` and did not switch back to the default
+profile.
+
+### The extension is missing in the test browser
+
+The dedicated profile starts empty. Install the extension in that window. If it
+is an unpacked extension, open `chrome://extensions` (or `edge://extensions`),
+enable **Developer mode**, and use **Load unpacked**.
+
+### "No SHA256 hashes found"
+
+The folder must contain files whose names include a 64-character hex SHA256. If
+your files use a prefix, that is fine, for example `001_3c3fec....msi`; the
+script extracts the hash. A separate `-HashFile` can also be used.
+
+### Downloads are slow or time out
+
+The site limits bulk downloads and samples can be large. Raise
+`-TimeoutSeconds`, reduce the batch with `-Limit`, and wait before retrying if
+MalwareBazaar starts rate-limiting.
+
+### A save dialog appears for every file
+
+In the test browser, open `chrome://settings/downloads` (or
+`edge://settings/downloads`) and turn off **Ask where to save each file before
+downloading**. The harness sets the download directory over DevTools, but a save
+prompt still pauses the browser.
+
+### The extension blocks the sample page itself
+
+Try `-Mode direct`. If the extension blocks both the page and the download URL,
+the run will show `blocked` or `error` with no file; that may be the extension's
+page-level protection rather than its download scanner.
+
+## Safety
+
+- Keep the VM isolated and snapshotted.
+- Do not execute the downloaded ZIPs or extracted payloads on the host.
+- Do not commit downloaded samples or reports containing live hashes to a
+  public repository.
+- Follow MalwareBazaar's fair-use terms and your authorization for testing the
+  endpoint/extension.

@@ -4,6 +4,15 @@ samples/
 zips/
 reports/
 *.zip
+extension-downloads/
+blocked-pages/
+
+# Browser extension test dependencies/output
+node_modules/
+package-lock.json
+browser-extension-test/run-*/
+browser-extension-test/downloads/
+browser-extension-test/reports/
 
 # Secrets and logs
 .env

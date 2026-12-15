@@ -20,6 +20,23 @@ a safe EICAR control.
 7. Optionally executes the payload with a hard timeout and process-tree kill.
 8. Writes CSV/JSON reports and removes staged samples unless `-KeepSamples`.
 
+## Browser-extension testing
+
+The `browser-extension-test` folder contains a separate harness that measures
+whether a Chrome/Edge extension blocks MalwareBazaar downloads. It opens each
+sample page in a real browser, clicks the download link, and records blocked vs.
+successful downloads:
+
+```powershell
+cd .\browser-extension-test
+.\Start-TestBrowser.ps1 -Browser Chrome
+# In the browser: install the extension, log in, solve the hCaptcha.
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
+```
+
+See [browser-extension-test/README.md](browser-extension-test/README.md) for
+setup, output, and limitations.
+
 ## Requirements
 
 - Windows 10/11 with PowerShell 5.1+
