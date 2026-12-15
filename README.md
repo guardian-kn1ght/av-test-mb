@@ -43,6 +43,13 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
 ```
 
+Node.js LTS is required. If the test says “Node.js is required” or `node -v` is
+not recognized, install it with
+`winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements`
+(or the LTS `.msi` from <https://nodejs.org/en/download>), then close and reopen
+PowerShell before retrying. See
+[Node.js troubleshooting](browser-extension-test/README.md#nodejs-is-required-or-node-is-not-recognized).
+
 See [browser-extension-test/README.md](browser-extension-test/README.md) for
 setup, output, and limitations.
 

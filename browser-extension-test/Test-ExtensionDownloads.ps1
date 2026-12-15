@@ -50,7 +50,10 @@ try {
         throw @'
 Node.js is required. Install it with:
   winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
-Then close and reopen PowerShell.
+If winget is unavailable, install the Node.js LTS Windows .msi from:
+  https://nodejs.org/en/download
+Then close and reopen PowerShell (the old window will not see the new PATH),
+verify with: node -v
 '@
     }
 

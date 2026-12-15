@@ -72,7 +72,17 @@ Install Node.js once:
 winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
 ```
 
-Close and reopen PowerShell after installation.
+If `winget` is unavailable or fails, install the Node.js LTS **Windows Installer
+(.msi)** from <https://nodejs.org/en/download> with the default options.
+
+Close and reopen PowerShell after installation. `node` and `npm` are only added
+to `PATH` for new processes, so the window that was already open will still say
+they are not recognized. Verify in the new window:
+
+```powershell
+node -v
+npm -v
+```
 
 ## One-time browser setup
 
@@ -217,6 +227,62 @@ and the failure screenshots so you can verify ambiguous cases. If the extension
 has its own log or notification page, compare those entries with the CSV.
 
 ## Troubleshooting
+
+### "Node.js is required" or `node` is not recognized
+
+The wrapper needs both `node` and `npm`. The browser may already be running
+correctly; the script exits before it connects, so the browser is not the
+problem.
+
+1. Install Node.js LTS:
+
+   ```powershell
+   winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+   ```
+
+2. If `winget` is unavailable or fails, download the **Windows Installer (.msi)**
+   for the LTS release from <https://nodejs.org/en/download> and install it with
+   the default options.
+
+3. **Close and reopen PowerShell.** Node is only added to `PATH` for new
+   processes; the old window will keep reporting that `node` is not recognized.
+
+4. In the new window, verify the installation:
+
+   ```powershell
+   node -v
+   npm -v
+   ```
+
+   Both should print version numbers.
+
+5. Return to the harness folder, re-apply the process policy, and run the pilot:
+
+   ```powershell
+   cd "$env:USERPROFILE\Downloads\av-test-mb-main\browser-extension-test"
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+   Unblock-File .\Test-ExtensionDownloads.ps1
+   .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
+   ```
+
+6. Keep the test browser open. If you closed it, start it again first:
+
+   ```powershell
+   .\Start-TestBrowser.ps1 -Browser Chrome
+   ```
+
+7. If `node -v` still fails, find where Node was installed:
+
+   ```powershell
+   where.exe node
+   ```
+
+   The usual location is `C:\Program Files\nodejs\node.exe`. If it is missing,
+   add `C:\Program Files\nodejs\` to your user `PATH`, then open a new
+   PowerShell window.
+
+On the first test run, the wrapper automatically installs `playwright-core`; it
+does not download another browser.
 
 ### "Could not connect to Chrome/Edge/Brave at 127.0.0.1:9222"
 
