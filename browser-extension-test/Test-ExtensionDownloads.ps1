@@ -22,7 +22,7 @@ param(
 
     [string]$HashFile,
 
-    [string]$OutDir = (Join-Path $env:USERPROFILE 'Desktop\extension-downloads'),
+    [string]$OutDir = (Join-Path $env:USERPROFILE 'av-test-output'),
 
     [int]$Port = 9222,
 

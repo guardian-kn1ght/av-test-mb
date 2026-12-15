@@ -30,7 +30,7 @@ const STAMP = new Date()
 const DEFAULTS = {
   hashDir: path.join(HOME, 'Desktop', 'zips'),
   hashFile: null,
-  outRoot: path.join(HOME, 'Desktop', 'extension-downloads'),
+  outRoot: path.join(HOME, 'av-test-output'),
   port: 9222,
   timeoutSec: 120,
   startTimeoutSec: 30,
@@ -51,7 +51,7 @@ Options:
   --hash-dir <dir>       Folder whose filenames contain SHA256 hashes
                          (default: %USERPROFILE%\\Desktop\\zips)
   --hash-file <file>     Extra file with one SHA256 per line
-  --out <dir>            Output root (default: %USERPROFILE%\\Desktop\\extension-downloads)
+  --out <dir>            Output root (default: %USERPROFILE%\\av-test-output)
   --port <n>             Chrome/Edge DevTools port (default: 9222)
   --timeout <seconds>    Per-download wait (default: 120)
   --start-timeout <sec>  Max wait for a download to begin (default: 30)
@@ -65,7 +65,7 @@ Options:
 Examples:
   node extension-download-test.js --hash-dir "C:\\Users\\win10\\Desktop\\zips"
   node extension-download-test.js --hash-file .\\hashes.txt --limit 5
-  node extension-download-test.js --mode direct --out "C:\\Users\\win10\\Desktop\\ext-out"
+  node extension-download-test.js --mode direct --out "C:\\Users\\win10\\av-test-output"
 
 Start the browser first with:
   .\\Start-TestBrowser.ps1 -Browser Chrome

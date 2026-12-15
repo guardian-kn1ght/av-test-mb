@@ -157,7 +157,7 @@ sample page.
 Each run creates a timestamped folder:
 
 ```text
-C:\Users\win10\Desktop\extension-downloads\run-2026-12-15_09-45-00\
+C:\Users\win10\av-test-output\run-2026-12-15_09-45-00\
   downloads\              successfully downloaded files, named <hash>.zip
   reports\results.csv     one row per hash
   reports\summary.json    counts and full details
@@ -186,10 +186,10 @@ extension **disabled** in the same test profile, then enable it and repeat:
 
 ```powershell
 # 1. Disable the extension in chrome://extensions or edge://extensions.
-.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\Desktop\extension-downloads-baseline"
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\av-test-output-baseline"
 
 # 2. Re-enable the extension and run the same 10 hashes into a separate folder.
-.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\Desktop\extension-downloads-with-extension"
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 10 -OutDir "$env:USERPROFILE\av-test-output-with-extension"
 ```
 
 Downloads blocked in the second run but successful in the baseline are the
@@ -202,7 +202,7 @@ counts as a browser-stack result, not guaranteed extension telemetry.
 | --- | --- |
 | `-HashDir` | Folder whose filenames contain SHA256 hashes. Default: `%USERPROFILE%\Desktop\zips` |
 | `-HashFile` | Optional text file with one SHA256 per line |
-| `-OutDir` | Output root. Default: `%USERPROFILE%\Desktop\extension-downloads` |
+| `-OutDir` | Output root. Default: `%USERPROFILE%\av-test-output` |
 | `-Port` | DevTools port. Default: `9222` |
 | `-TimeoutSeconds` | Per-download wait. Default: `120` |
 | `-StartTimeoutSeconds` | Max wait for a download to begin. Default: `30` |
@@ -295,9 +295,11 @@ does not download another browser.
 
 The test reached the report-writing step, but Windows denied creating
 `results.csv`. This is usually Windows Security **Controlled folder access**
-(ransomware protection) or a third-party antivirus protecting the Desktop.
+(ransomware protection) or a third-party antivirus protecting the output folder.
+The default is `%USERPROFILE%\av-test-output`, which avoids the Desktop, but
+antivirus software can protect other folders too.
 
-Use an output folder outside the protected locations:
+Use a different output folder:
 
 ```powershell
 .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5 -OutDir "C:\av-test-output"
