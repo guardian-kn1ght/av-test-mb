@@ -339,7 +339,9 @@ artifacts in `blocked-pages\<hash>.png`:
 
 - If the screenshot shows the blue **Download** button on the
   `/download/<hash>/` confirmation page, update `extension-download-test.js`.
-  Current versions click that button in the same tab or a new tab.
+  Current versions click that button in the same tab or a new tab. Older
+  versions could log `no final Download button` with `hasDownload=true` because
+  the button's accessible label contained extra text.
 - If it shows an hCaptcha or login page, complete it in the test browser. The
   script prints an `ACTION:` prompt and waits up to five minutes.
 - If it shows an extension warning or block page, the extension blocked the page

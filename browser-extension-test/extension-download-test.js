@@ -557,20 +557,23 @@ async function clickDownloadLink(page, hash) {
     const badLabel = /anyway|proceed|allow|keep|ignore|risk|danger|unsafe/i;
 
     const exactLinks = nodes.filter((el) => {
-      if (el.tagName !== 'A' || !visible(el) || el.disabled) {
+      if (el.tagName !== 'A' || !visible(el) || el.disabled || el.closest('nav, header')) {
         return false;
       }
       const target = href(el);
       return target.includes(`/download/${expectedHash}`)
         || target.includes(`/download/${expectedHash}/`);
     });
+    const looseControls = nodes.filter((el) => {
+      if (!visible(el) || el.disabled || el.closest('nav, header') || badLabel.test(label(el))) {
+        return false;
+      }
+      return /\bdownload\b/i.test(label(el));
+    });
     const preferred = exactLinks.find((el) => !badLabel.test(label(el)))
-      || nodes.find((el) => {
-        if (!visible(el) || el.disabled || badLabel.test(label(el))) {
-          return false;
-        }
-        return /^download( sample)?$/i.test(label(el)) && !el.closest('nav, header');
-      })
+      || looseControls.find((el) => el.tagName === 'BUTTON' && /\bdownload\b/i.test(label(el)))
+      || looseControls.find((el) => /^download( sample)?\b/i.test(label(el)))
+      || looseControls[0]
       || null;
 
     if (!preferred) {
