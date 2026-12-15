@@ -9,6 +9,37 @@ checks whether the file was allowed to land in an output folder.
 > Windows VM only. Do not run it on a production workstation, and do not open
 > successful downloads outside the VM.
 
+## Start here: allow the scripts for this PowerShell window
+
+Windows blocks downloaded `.ps1` files by default. Run these commands in the
+PowerShell window **before** starting the browser or the test:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+Unblock-File .\Start-TestBrowser.ps1
+Unblock-File .\Test-ExtensionDownloads.ps1
+```
+
+The setting applies only to that PowerShell window. If you open a second
+window for the test, run the commands there too. Verify with:
+
+```powershell
+Get-ExecutionPolicy -Scope Process
+```
+
+It should print `Bypass`.
+
+If the policy is controlled by Group Policy and `Set-ExecutionPolicy` is
+rejected, launch each script in a child PowerShell process instead:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-TestBrowser.ps1 -Browser Chrome
+```
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
+```
+
 ## What it does
 
 - Reads SHA256 hashes from filenames such as
@@ -72,25 +103,28 @@ the hCaptcha once.
 
 ## Run the test
 
-If Windows blocks the downloaded scripts, allow them for the current PowerShell
-window only:
+Open a **second** PowerShell window, go to the harness folder, and apply the
+same policy commands from
+[Start here](#start-here-allow-the-scripts-for-this-powershell-window). Adjust
+the path if you cloned the repo instead of downloading the ZIP:
 
 ```powershell
+cd "$env:USERPROFILE\Downloads\av-test-mb-main\browser-extension-test"
+
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-Unblock-File .\Start-TestBrowser.ps1, .\Test-ExtensionDownloads.ps1
-```
-
-Open a **second** PowerShell window:
-
-```powershell
-cd .\browser-extension-test
-.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips"
+Unblock-File .\Test-ExtensionDownloads.ps1
 ```
 
 Pilot with five samples first:
 
 ```powershell
 .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
+```
+
+After the pilot works, run the full set:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips"
 ```
 
 If the extension blocks the sample page before the download link appears, or if

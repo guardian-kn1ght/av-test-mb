@@ -29,8 +29,17 @@ successful downloads:
 
 ```powershell
 cd .\browser-extension-test
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+Unblock-File .\Start-TestBrowser.ps1
+Unblock-File .\Test-ExtensionDownloads.ps1
 .\Start-TestBrowser.ps1 -Browser Chrome
-# In the browser: install the extension, log in, solve the hCaptcha.
+```
+
+Install the extension in that dedicated browser profile, log in, and solve the
+hCaptcha. Then, in a second PowerShell window, run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5
 ```
 
