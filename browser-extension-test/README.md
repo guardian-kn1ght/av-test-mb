@@ -193,6 +193,19 @@ Errors:     2
 separate because a captcha/login/page failure is not proof that the extension
 blocked anything.
 
+The harness redirects downloads to the run's `downloads\` folder, so successful
+samples do **not** appear in the browser's normal Downloads folder. It receives
+each file under Chrome's GUID name, waits for it to finish, and renames it to
+`<hash>.zip`. Chrome's download history can then show the original GUID entry as
+**Removed** because the old path no longer exists. That label is usually the
+harness's rename, not an extension block. A real block is recorded as `BLOCKED`
+in the console and `reports\results.csv`.
+
+MalwareBazaar serves samples as ZIPs encrypted with the password `infected`.
+Some extensions do not unpack or scan encrypted ZIPs, so they allow the file even
+when the payload inside is malicious. `DOWNLOADED` means the ZIP survived; it
+does not mean the content is clean. Keep the ZIPs in the isolated VM.
+
 ### Get a baseline first
 
 Chrome Safe Browsing (or Edge SmartScreen) can also cancel a download. To avoid
@@ -353,6 +366,29 @@ The console prints `no final Download button:` or `no /download page appeared`
 when it cannot find the confirmation page, including the page URL and
 hCaptcha/login flags. Include that line and the screenshot when reporting a
 false block.
+
+### Chrome's download history says "Removed"
+
+A finished sample can appear as **Removed** in Chrome's download list because the
+harness renames the GUID-named download to `<hash>.zip`. Check the run folder to
+see what the harness actually observed:
+
+```powershell
+$out = "$env:USERPROFILE\av-test-output"  # or the -OutDir you used
+$run = Get-ChildItem $out -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Get-ChildItem "$($run.FullName)\downloads" | Select-Object Name, Length, LastWriteTime
+Get-Content "$($run.FullName)\reports\results.csv"
+```
+
+If the `<hash>.zip` files are present, the downloads were allowed. If the
+extension removes files after a delay, increase the settle window so the harness
+waits before deciding:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5 -SettleSeconds 60 -OutDir "C:\av-test-output"
+```
+
+Files removed within that window are recorded as `blocked`.
 
 ### "Could not connect to Chrome/Edge/Brave at 127.0.0.1:9222"
 
