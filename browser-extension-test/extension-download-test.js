@@ -588,6 +588,26 @@ async function clickDownloadLink(page, hash) {
   }, hash);
 }
 
+async function clickFinalDownloadButton(page, hash, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (page.isClosed()) {
+      return null;
+    }
+    if (/\/download\//i.test(page.url())) {
+      const info = await pageInfo(page);
+      if (info.hasDownload && !info.checking && !info.login) {
+        const clicked = await clickDownloadLink(page, hash);
+        if (clicked.ok) {
+          return clicked;
+        }
+      }
+    }
+    await sleep(500);
+  }
+  return null;
+}
+
 async function saveFailureArtifacts(page, dir, hash, enabled = true) {
   if (!enabled) {
     return;
@@ -790,6 +810,14 @@ async function main() {
         }
         console.log(`  clicked: ${clicked.info.text || clicked.info.href || clicked.info.tag}`);
 
+        // MalwareBazaar often shows an intermediate /download/<hash>/ page with
+        // a second Download button. Click it too, otherwise no file starts.
+        const finalClick = await clickFinalDownloadButton(page, hash);
+        if (finalClick) {
+          record.page_url = page.url();
+          console.log(`  clicked: ${finalClick.info.text || finalClick.info.href || finalClick.info.tag}`);
+        }
+
         const outcome = await waitForDownloadWithHumanActions(
           page,
           watcher,
@@ -845,8 +873,17 @@ async function main() {
       } else {
         // Direct mode: the browser navigates to the download URL. The site may
         // first show the hCaptcha or login page; the helper handles that.
+        record.page_url = page.url();
         const before = watcher.snapshot();
         const eventStart = watcher.mark();
+
+        // A direct /download/<hash>/ URL can still be the confirmation page.
+        const finalClick = await clickFinalDownloadButton(page, hash);
+        if (finalClick) {
+          record.page_url = page.url();
+          console.log(`  clicked: ${finalClick.info.text || finalClick.info.href || finalClick.info.tag}`);
+        }
+
         const outcome = await waitForDownloadWithHumanActions(
           page,
           watcher,

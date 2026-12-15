@@ -45,7 +45,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test-ExtensionDownload
 - Reads SHA256 hashes from filenames such as
   `C:\Users\win10\Desktop\zips\3c3fec...` (the folder in the screenshot).
 - Opens `https://bazaar.abuse.ch/sample/<hash>/` in the test browser.
-- Clicks the site's **download sample** link.
+- Clicks the site's **download sample** link, then clicks the final
+  **Download** button on the intermediate `/download/<hash>/` page.
 - Watches the browser's download events and the output folder.
 - Records one of three outcomes:
   - `downloaded` - the file completed and stayed in the output folder.
@@ -147,8 +148,9 @@ you want to test the direct download endpoint, use:
 ```
 
 `direct` opens `https://bazaar.abuse.ch/download/<hash>/` instead of the sample
-page. The browser extension still inspects the download, but this skips the
-page's download-link UI.
+information page, then clicks the **Download** button on that confirmation page.
+The browser extension still inspects the download; this mode just skips the
+sample page.
 
 ## Output
 
@@ -207,7 +209,7 @@ counts as a browser-stack result, not guaranteed extension telemetry.
 | `-SettleSeconds` | Extra wait before checking whether the extension removed the file. Default: `5` |
 | `-DelaySeconds` | Delay between samples. Default: `3` |
 | `-Limit` | Test only the first N hashes |
-| `-Mode page\|direct` | Page with download link, or direct `/download/` URL |
+| `-Mode page\|direct` | Sample page, or direct `/download/` confirmation page |
 | `-NoScreenshots` | Skip screenshots/HTML for failures |
 
 For larger files, increase `-TimeoutSeconds`. A 155 MB sample can take longer
