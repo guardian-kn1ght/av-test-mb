@@ -289,6 +289,30 @@ problem.
 On the first test run, the wrapper automatically installs `playwright-core`; it
 does not download another browser.
 
+### "EPERM: operation not permitted" when writing results.csv
+
+The test reached the report-writing step, but Windows denied creating
+`results.csv`. This is usually Windows Security **Controlled folder access**
+(ransomware protection) or a third-party antivirus protecting the Desktop.
+
+Use an output folder outside the protected locations:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5 -OutDir "C:\av-test-output"
+```
+
+If that still fails, try a folder under Downloads:
+
+```powershell
+.\Test-ExtensionDownloads.ps1 -HashDir "$env:USERPROFILE\Desktop\zips" -Limit 5 -OutDir "$env:USERPROFILE\Downloads\av-test-output"
+```
+
+If Controlled folder access is the cause, open **Windows Security > Virus &
+threat protection > Ransomware protection > Manage ransomware protection >
+Controlled folder access** and allow `C:\Program Files\nodejs\node.exe`. Prefer
+allowing Node.js or using a non-protected output folder over disabling
+protection. The failed run folder contains no tested samples and can be deleted.
+
 ### "Could not connect to Chrome/Edge/Brave at 127.0.0.1:9222"
 
 Start the test browser first, and keep it open:
