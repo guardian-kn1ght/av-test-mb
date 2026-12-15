@@ -967,8 +967,7 @@ async function main() {
   cdp.removeAllListeners?.();
   console.log('');
   console.log('Done. The test browser was left open.');
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  process.exit(0);
+  await browser.close().catch(() => {});
 }
 
 main().catch((error) => {
