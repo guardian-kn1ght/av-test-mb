@@ -49,7 +49,7 @@ try {
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         throw @'
 Node.js is required. Install it with:
-  winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+  winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements
 If winget is unavailable, install the Node.js LTS Windows .msi from:
   https://nodejs.org/en/download
 Then close and reopen PowerShell (the old window will not see the new PATH),

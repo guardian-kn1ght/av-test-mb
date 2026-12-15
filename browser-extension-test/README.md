@@ -69,11 +69,13 @@ the test browser.
 Install Node.js once:
 
 ```powershell
-winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements
 ```
 
-If `winget` is unavailable or fails, install the Node.js LTS **Windows Installer
-(.msi)** from <https://nodejs.org/en/download> with the default options.
+`--source winget` avoids a common `msstore` certificate error
+(`0x8A15005E`). If `winget` is unavailable or still fails, install the Node.js
+LTS **Windows Installer (.msi)** from <https://nodejs.org/en/download> with the
+default options.
 
 Close and reopen PowerShell after installation. `node` and `npm` are only added
 to `PATH` for new processes, so the window that was already open will still say
@@ -237,12 +239,15 @@ problem.
 1. Install Node.js LTS:
 
    ```powershell
-   winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements
+   winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements
    ```
 
-2. If `winget` is unavailable or fails, download the **Windows Installer (.msi)**
-   for the LTS release from <https://nodejs.org/en/download> and install it with
-   the default options.
+   If `winget` reports a certificate error for the `msstore` source
+   (`0x8A15005E`), the `--source winget` above avoids it.
+
+2. If `winget` is unavailable or still fails, download the **Windows Installer
+   (.msi)** for the LTS release from <https://nodejs.org/en/download> and install
+   it with the default options.
 
 3. **Close and reopen PowerShell.** Node is only added to `PATH` for new
    processes; the old window will keep reporting that `node` is not recognized.

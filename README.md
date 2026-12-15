@@ -45,7 +45,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 Node.js LTS is required. If the test says “Node.js is required” or `node -v` is
 not recognized, install it with
-`winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements`
+`winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements`
 (or the LTS `.msi` from <https://nodejs.org/en/download>), then close and reopen
 PowerShell before retrying. See
 [Node.js troubleshooting](browser-extension-test/README.md#nodejs-is-required-or-node-is-not-recognized).
