@@ -87,6 +87,21 @@ node -v
 npm -v
 ```
 
+## Updating an extracted ZIP
+
+If you downloaded the repository as a ZIP, it does not update itself. To refresh
+the test script without re-downloading everything, run this in the
+`browser-extension-test` folder:
+
+```powershell
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/guardian-kn1ght/av-test-mb/main/browser-extension-test/extension-download-test.js" -OutFile ".\extension-download-test.js"
+Unblock-File .\extension-download-test.js
+```
+
+This is useful when a fix changes only `extension-download-test.js`. After
+updating, rerun the pilot; current versions print both `clicked:` lines before
+the download outcome.
+
 ## One-time browser setup
 
 Start a browser with its own profile and a local DevTools port:

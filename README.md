@@ -50,6 +50,10 @@ not recognized, install it with
 PowerShell before retrying. See
 [Node.js troubleshooting](browser-extension-test/README.md#nodejs-is-required-or-node-is-not-recognized).
 
+If you downloaded the repository as a ZIP and need a later fix, see
+[Updating an extracted ZIP](browser-extension-test/README.md#updating-an-extracted-zip)
+to refresh `extension-download-test.js` without re-downloading everything.
+
 See [browser-extension-test/README.md](browser-extension-test/README.md) for
 setup, output, and limitations.
 
