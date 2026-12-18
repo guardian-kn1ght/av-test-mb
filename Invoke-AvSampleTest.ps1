@@ -509,11 +509,123 @@ function Save-MalwareBazaarSample {
     }
 }
 
+function Get-MalwareBazaarExportField {
+    param(
+        $Entry,
+        [string]$Name
+    )
+
+    if ($null -eq $Entry) { return $null }
+    if ($Entry -is [string] -or $Entry -is [ValueType]) { return $null }
+
+    if ($Entry -is [System.Collections.IDictionary]) {
+        foreach ($key in @($Entry.Keys)) {
+            if ([string]$key -ieq $Name) { return $Entry[$key] }
+        }
+        return $null
+    }
+
+    foreach ($prop in @($Entry.PSObject.Properties)) {
+        if ($prop.Name -ieq $Name) { return $prop.Value }
+    }
+    return $null
+}
+
+function Add-MalwareBazaarExportEntries {
+    param(
+        $Node,
+        [string]$KeyHint,
+        [int]$Depth,
+        [System.Collections.ArrayList]$OutList
+    )
+
+    if ($null -eq $Node -or $Depth -gt 8) { return }
+    if ($Node -is [string] -or $Node -is [ValueType]) { return }
+
+    if ($Node -is [System.Collections.IDictionary]) {
+        $sha = [string](Get-MalwareBazaarExportField -Entry $Node -Name 'sha256_hash')
+        $typeField = Get-MalwareBazaarExportField -Entry $Node -Name 'file_type'
+        if ($null -eq $typeField) {
+            $typeField = Get-MalwareBazaarExportField -Entry $Node -Name 'file_type_guess'
+        }
+        if ($sha -match '^[0-9a-fA-F]{64}$' -or $null -ne $typeField) {
+            if ($sha -notmatch '^[0-9a-fA-F]{64}$' -and $KeyHint -match '^[0-9a-fA-F]{64}$') {
+                $Node['sha256_hash'] = $KeyHint
+            }
+            [void]$OutList.Add($Node)
+            return
+        }
+
+        foreach ($key in @($Node.Keys)) {
+            $hint = ''
+            if ([string]$key -match '^[0-9a-fA-F]{64}$') { $hint = [string]$key }
+            Add-MalwareBazaarExportEntries -Node $Node[$key] -KeyHint $hint -Depth ($Depth + 1) -OutList $OutList
+        }
+        return
+    }
+
+    if ($Node -is [System.Collections.IEnumerable]) {
+        foreach ($item in $Node) {
+            Add-MalwareBazaarExportEntries -Node $item -KeyHint $KeyHint -Depth ($Depth + 1) -OutList $OutList
+        }
+        return
+    }
+
+    $sha = [string](Get-MalwareBazaarExportField -Entry $Node -Name 'sha256_hash')
+    $typeField = Get-MalwareBazaarExportField -Entry $Node -Name 'file_type'
+    if ($null -eq $typeField) {
+        $typeField = Get-MalwareBazaarExportField -Entry $Node -Name 'file_type_guess'
+    }
+    if ($sha -match '^[0-9a-fA-F]{64}$' -or $null -ne $typeField) {
+        if ($sha -notmatch '^[0-9a-fA-F]{64}$' -and $KeyHint -match '^[0-9a-fA-F]{64}$') {
+            $Node | Add-Member -NotePropertyName 'sha256_hash' -NotePropertyValue $KeyHint -Force
+        }
+        [void]$OutList.Add($Node)
+        return
+    }
+
+    foreach ($prop in @($Node.PSObject.Properties)) {
+        $hint = ''
+        if ($prop.Name -match '^[0-9a-fA-F]{64}$') { $hint = $prop.Name }
+        Add-MalwareBazaarExportEntries -Node $prop.Value -KeyHint $hint -Depth ($Depth + 1) -OutList $OutList
+    }
+}
+
+function ConvertFrom-MalwareBazaarExportJson {
+    param([string]$Text)
+
+    $serializer = $null
+    try {
+        Add-Type -AssemblyName System.Web.Extensions -ErrorAction Stop
+        $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        $serializer.MaxJsonLength = [int]::MaxValue
+    } catch {
+        $serializer = $null
+    }
+
+    if ($null -ne $serializer) {
+        try {
+            return $serializer.DeserializeObject($Text)
+        } catch {
+            throw 'MalwareBazaar recent export could not be parsed as JSON.'
+        }
+    }
+
+    try {
+        return ($Text | ConvertFrom-Json)
+    } catch {
+        throw 'MalwareBazaar recent export could not be parsed as JSON.'
+    }
+}
+
 function Get-MalwareBazaarRecentExport {
     $encodedKey = [uri]::EscapeDataString($script:AuthKey)
     $uri = 'https://mb-api.abuse.ch/v2/files/exports/{0}/recent.json' -f $encodedKey
+    # The export endpoint serves JSON as application/octet-stream, so
+    # Invoke-RestMethod may return raw text instead of parsed objects. Read the
+    # body ourselves and flatten array or hash-keyed export shapes.
     try {
-        $response = Invoke-RestMethod -Uri $uri -Method Get -UserAgent 'av-harness-foundation/0.1' -TimeoutSec 120
+        $response = Invoke-WebRequest -Uri $uri -Method Get -UserAgent 'av-harness-foundation/0.1' -TimeoutSec 120 -UseBasicParsing
     } catch {
         $status = 0
         if ($_.Exception.Response) {
@@ -525,28 +637,65 @@ function Get-MalwareBazaarRecentExport {
         throw 'Could not fetch the MalwareBazaar recent export. Check network connectivity and the Auth-Key.'
     }
 
-    if ($null -eq $response) { return @() }
-    if ($response.PSObject.Properties['data']) { return @($response.data) }
-    return @($response)
+    $content = $response.Content
+    if ($null -eq $content) { $content = '' }
+    if ($content -is [byte[]]) {
+        $text = [System.Text.Encoding]::UTF8.GetString($content)
+    } elseif ($content -is [string]) {
+        $text = $content
+    } else {
+        $text = ''
+    }
+
+    $text = $text.TrimStart([char[]]@(0xFEFF, 0x20, 0x09, 0x0D, 0x0A))
+    if (-not $text) { throw 'MalwareBazaar recent export was empty.' }
+    if ($text[0] -ne '[' -and $text[0] -ne '{') {
+        throw 'MalwareBazaar recent export did not return JSON.'
+    }
+
+    $parsed = ConvertFrom-MalwareBazaarExportJson -Text $text
+    $outList = New-Object System.Collections.ArrayList
+    Add-MalwareBazaarExportEntries -Node $parsed -KeyHint '' -Depth 0 -OutList $outList
+    if ($outList.Count -eq 0) {
+        throw 'MalwareBazaar recent export did not contain any recognizable sample records.'
+    }
+    return @($outList.ToArray())
 }
 
 function Get-MalwareBazaarRecentFileTypeEntries {
     param([string]$FileType)
 
-    $wanted = $FileType.ToLowerInvariant()
+    $wanted = $FileType.Trim().ToLowerInvariant()
     $entries = @(Get-MalwareBazaarRecentExport)
     $matchingEntries = @()
     foreach ($entry in $entries) {
         if ($null -eq $entry) { continue }
-        $sha256 = ([string]$entry.sha256_hash).ToLowerInvariant()
+        $sha256 = ([string](Get-MalwareBazaarExportField -Entry $entry -Name 'sha256_hash')).Trim().ToLowerInvariant()
         if ($sha256 -notmatch '^[0-9a-f]{64}$') { continue }
 
-        $entryType = [string]$entry.file_type
+        $entryType = ([string](Get-MalwareBazaarExportField -Entry $entry -Name 'file_type')).Trim()
         if ([string]::IsNullOrWhiteSpace($entryType)) {
-            $entryType = [string]$entry.file_type_guess
+            $entryType = ([string](Get-MalwareBazaarExportField -Entry $entry -Name 'file_type_guess')).Trim()
         }
         if ($entryType.ToLowerInvariant() -ne $wanted) { continue }
         $matchingEntries += $entry
+    }
+
+    Write-Note ('Recent export: {0} sample records, {1} matched file type "{2}".' -f $entries.Count, $matchingEntries.Count, $FileType) 'Gray'
+    if ($matchingEntries.Count -eq 0) {
+        $observed = @()
+        foreach ($entry in $entries) {
+            $entryType = ([string](Get-MalwareBazaarExportField -Entry $entry -Name 'file_type')).Trim()
+            if ([string]::IsNullOrWhiteSpace($entryType)) {
+                $entryType = ([string](Get-MalwareBazaarExportField -Entry $entry -Name 'file_type_guess')).Trim()
+            }
+            if ([string]::IsNullOrWhiteSpace($entryType)) { $entryType = '<empty>' }
+            $observed += $entryType.ToLowerInvariant()
+        }
+        $summary = @($observed | Group-Object | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count })
+        if ($summary.Count -gt 0) {
+            Write-Note ('Observed export types: {0}' -f ($summary -join ', ')) 'Yellow'
+        }
     }
     return $matchingEntries
 }
