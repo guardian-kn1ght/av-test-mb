@@ -68,6 +68,12 @@
 .PARAMETER ThrottleSeconds
     Delay between MalwareBazaar downloads (0-60).
 
+.PARAMETER DownloadOnly
+    Download and validate MalwareBazaar ZIP archives without extracting or
+    staging them. Skips the 7-Zip/WinRAR requirement and keeps the downloaded
+    archives in <run-id>\zips. Cannot be combined with -ScanWithDefender,
+    -ScanCommand, or -Execute. Requires -Provider MalwareBazaar.
+
 .PARAMETER KeepSamples
     Keep staged files and downloaded archives after the run.
 
@@ -102,13 +108,19 @@
     .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 5 -KeepSamples
 
 .EXAMPLE
+    # Download the password-protected ZIPs only; do not extract or stage them:
+    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 15 -DownloadOnly
+
+.EXAMPLE
     # More reliable when the listing shifts: paste the SHA256 values from the
     # pages you still need into a file, one per line.
     .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -HashFile .\msi-leftovers.txt -Limit 20
 
 .NOTES
-    Requirements: Windows, PowerShell 5.1+, and 7-Zip or WinRAR. 7-Zip is
-    preferred when both are installed; WinRAR is used as the fallback.
+    Requirements: Windows, PowerShell 5.1+, and for the default extraction
+    pipeline 7-Zip or WinRAR. 7-Zip is preferred when both are installed;
+    WinRAR is used as the fallback. -DownloadOnly skips extraction and does not
+    require an archive tool.
     MalwareBazaar archives are ZIP files encrypted with the password 'infected'.
     Reports go to <WorkRoot>\<runId>\reports.
 
@@ -150,6 +162,8 @@ param(
 
     [ValidateRange(0, 60)]
     [int]$ThrottleSeconds = 3,
+
+    [switch]$DownloadOnly,
 
     [switch]$KeepSamples,
 
@@ -1022,6 +1036,7 @@ function Write-RunReport {
             FileType     = $sample.FileType
             StagedFile   = $(if ($sample.StagedFileName) { $sample.StagedFileName } else { $sample.FileName })
             Sha256       = $sample.Sha256
+            Archive      = $(if ($sample.ZipPath) { Split-Path -Leaf $sample.ZipPath } else { '' })
             Staged       = @($sample.StagedFiles).Count
             Remaining    = $sample.RemainingFiles
             HashMatch    = $sample.HashMatch
@@ -1035,7 +1050,11 @@ function Write-RunReport {
 
     Write-Stage 'Run summary'
     if ($summary.Count -gt 0) {
-        $summary | Format-Table -Property Id, Source, Family, FileType, StagedFile, Staged, Remaining, HashMatch, Scan, Execution, Detections -AutoSize | Out-String | Write-Host
+        if ($DownloadOnly) {
+            $summary | Format-Table -Property Id, Source, Family, FileType, Sha256, Archive -AutoSize | Out-String | Write-Host
+        } else {
+            $summary | Format-Table -Property Id, Source, Family, FileType, StagedFile, Staged, Remaining, HashMatch, Scan, Execution, Detections -AutoSize | Out-String | Write-Host
+        }
         $csvPath = Join-Path $script:ReportsDir 'summary.csv'
         $summary | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
         Write-Note ('Summary: {0}' -f $csvPath) 'Gray'
@@ -1052,6 +1071,7 @@ function Write-RunReport {
         Provider         = $Provider
         Query            = $Query
         QueryValue       = $QueryValue
+        DownloadOnly     = $DownloadOnly.IsPresent
         ExecutionEnabled = $Execute.IsPresent
         Samples          = @($Samples)
     }
@@ -1061,6 +1081,10 @@ function Write-RunReport {
 }
 
 function Remove-RunSamples {
+    if ($DownloadOnly) {
+        Write-Note ('Downloaded ZIP archives kept at {0}' -f $script:ZipsDir) 'Yellow'
+        return
+    }
     if ($KeepSamples) {
         Write-Note ('Samples kept at {0}' -f $script:SamplesDir) 'Yellow'
         return
@@ -1113,8 +1137,16 @@ try {
         Write-Note ('Transcript not started: {0}' -f $_.Exception.Message) 'Yellow'
     }
 
+    if ($DownloadOnly -and $Provider -ne 'MalwareBazaar') {
+        throw '-DownloadOnly requires -Provider MalwareBazaar.'
+    }
+    if ($DownloadOnly -and ($Execute -or $ScanWithDefender -or (-not [string]::IsNullOrWhiteSpace($ScanCommand)))) {
+        throw '-DownloadOnly cannot be combined with -Execute, -ScanWithDefender, or -ScanCommand.'
+    }
     if ($Execute) {
         Assert-ExecutionGates
+    } elseif ($DownloadOnly) {
+        Write-Note 'Download-only mode: extraction, staging, scanning and execution disabled.' 'Green'
     } else {
         Write-Note 'Execution disabled (default). Acquisition, staging and scanning only.' 'Green'
     }
@@ -1126,8 +1158,10 @@ try {
         throw '-ScanCommand must contain the {file} placeholder.'
     }
 
-    $script:ArchiveTool = Get-ArchiveTool
-    Write-Note ('Archive tool: {0} ({1})' -f $script:ArchiveTool.Name, $script:ArchiveTool.Path) 'Gray'
+    if (-not $DownloadOnly) {
+        $script:ArchiveTool = Get-ArchiveTool
+        Write-Note ('Archive tool: {0} ({1})' -f $script:ArchiveTool.Name, $script:ArchiveTool.Path) 'Gray'
+    }
 
     Write-Stage 'Acquiring samples'
     if ($HashFile) {
@@ -1142,44 +1176,48 @@ try {
         $samples = @(Get-MalwareBazaarSamples)
     }
 
-    Write-Stage 'Staging samples'
-    foreach ($sample in $samples) {
-        try {
-            Expand-Sample -Sample $sample -Total $samples.Count
-            $stagedCount = @($sample.StagedFiles).Count
-            if ($sample.StagedFileName) {
-                Write-Note ('Staged as {0}' -f $sample.StagedFileName) 'Gray'
-            }
-            Write-Note ('Staged {0} file(s); {1} present after 2s.' -f $stagedCount, $sample.RemainingFiles)
-        } catch {
-            $sample.StagingError = $_.Exception.Message
-            Write-Note ('Staging failed: {0}' -f $_.Exception.Message) 'Red'
-        }
-
-        if (@($sample.StagingDetections).Count -gt 0) {
-            $names = @($sample.StagingDetections | ForEach-Object { $_.Threat } | Where-Object { $_ } | Select-Object -Unique)
-            Write-Note ('Detection signal during staging: {0}' -f ($names -join ', ')) 'Green'
-        }
-    }
-
-    if ($ScanWithDefender -or (-not [string]::IsNullOrWhiteSpace($ScanCommand))) {
-        Write-Stage 'Scanning staged samples'
+    if ($DownloadOnly) {
+        Write-Note ('Download-only complete: ZIP archives are in {0}' -f $script:ZipsDir) 'Green'
+    } else {
+        Write-Stage 'Staging samples'
         foreach ($sample in $samples) {
             try {
-                Invoke-ScanStage -Sample $sample
+                Expand-Sample -Sample $sample -Total $samples.Count
+                $stagedCount = @($sample.StagedFiles).Count
+                if ($sample.StagedFileName) {
+                    Write-Note ('Staged as {0}' -f $sample.StagedFileName) 'Gray'
+                }
+                Write-Note ('Staged {0} file(s); {1} present after 2s.' -f $stagedCount, $sample.RemainingFiles)
             } catch {
-                Write-Note ('Scan failed: {0}' -f $_.Exception.Message) 'Red'
+                $sample.StagingError = $_.Exception.Message
+                Write-Note ('Staging failed: {0}' -f $_.Exception.Message) 'Red'
+            }
+
+            if (@($sample.StagingDetections).Count -gt 0) {
+                $names = @($sample.StagingDetections | ForEach-Object { $_.Threat } | Where-Object { $_ } | Select-Object -Unique)
+                Write-Note ('Detection signal during staging: {0}' -f ($names -join ', ')) 'Green'
             }
         }
-    }
 
-    if ($Execute) {
-        Write-Stage 'Executing samples'
-        foreach ($sample in $samples) {
-            try {
-                Invoke-SampleExecution -Sample $sample
-            } catch {
-                Write-Note ('Execution failed: {0}' -f $_.Exception.Message) 'Red'
+        if ($ScanWithDefender -or (-not [string]::IsNullOrWhiteSpace($ScanCommand))) {
+            Write-Stage 'Scanning staged samples'
+            foreach ($sample in $samples) {
+                try {
+                    Invoke-ScanStage -Sample $sample
+                } catch {
+                    Write-Note ('Scan failed: {0}' -f $_.Exception.Message) 'Red'
+                }
+            }
+        }
+
+        if ($Execute) {
+            Write-Stage 'Executing samples'
+            foreach ($sample in $samples) {
+                try {
+                    Invoke-SampleExecution -Sample $sample
+                } catch {
+                    Write-Note ('Execution failed: {0}' -f $_.Exception.Message) 'Red'
+                }
             }
         }
     }

@@ -60,8 +60,8 @@ setup, output, and limitations.
 ## Requirements
 
 - Windows 10/11 with PowerShell 5.1+
-- 7-Zip **or** WinRAR (7-Zip is preferred when both are installed)
 - A free abuse.ch Auth-Key from <https://auth.abuse.ch/>
+- 7-Zip **or** WinRAR for the default extraction pipeline (not required with `-DownloadOnly`; 7-Zip is preferred when both are installed)
 
 ## Quick start
 
@@ -92,6 +92,19 @@ To download only EXE files (by file type, not tag), start with a small pilot bat
     -Query filetype -QueryValue exe `
     -Limit 5 -KeepSamples
 ```
+
+To download the password-protected ZIP archives **without extracting, staging,
+scanning, or running them**, add `-DownloadOnly`. This skips the 7-Zip/WinRAR
+requirement and keeps the archives in the run's `zips\` folder:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar `
+    -Query filetype -QueryValue exe `
+    -Limit 15 -DownloadOnly
+```
+
+`-DownloadOnly` cannot be combined with `-Execute`, `-ScanWithDefender`, or
+`-ScanCommand`, and does not require `-KeepSamples`.
 
 Add `-ScanWithDefender` to scan each staged file, or `-ScanCommand` to invoke
 your own scanner CLI:
@@ -287,8 +300,10 @@ unavailable.
 
 ### Extraction hangs at "Extracting ... with WinRAR"
 
-WinRAR is a GUI program and can wait on a hidden dialog for a damaged archive or
-an unexpected password. Stop the run, kill WinRAR, install 7-Zip, and retry.
+If you only need the downloaded ZIPs, rerun with `-DownloadOnly` to skip
+extraction entirely. Otherwise, WinRAR is a GUI program and can wait on a
+hidden dialog for a damaged archive or an unexpected password. Stop the run,
+kill WinRAR, install 7-Zip, and retry.
 The harness detects 7-Zip automatically and prefers it:
 
 ```powershell
