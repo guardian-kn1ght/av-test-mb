@@ -108,6 +108,17 @@ Execution is double-gated and should only be used inside a snapshotted VM:
     -QueryValue <sha256> -Execute -ConfirmIsolatedVm
 ```
 
+## Update
+
+To refresh `Invoke-AvSampleTest.ps1` in an extracted ZIP copy:
+
+```powershell
+cd C:\Users\win10\Downloads\av-test-mb-main
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/guardian-kn1ght/av-test-mb/main/Invoke-AvSampleTest.ps1" -OutFile ".\Invoke-AvSampleTest.ps1"
+Unblock-File .\Invoke-AvSampleTest.ps1
+```
+
 ## Pagination
 
 The MalwareBazaar API has no page/offset parameter. It returns the newest
