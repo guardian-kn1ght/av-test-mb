@@ -28,14 +28,18 @@
     Value for -Query. Defaults to the AgentTesla tag.
 
 .PARAMETER Limit
-    Maximum number of samples to acquire (1-500).
+    Maximum number of samples to acquire (1-500). For -Query filetype, if the
+    API returns fewer rows than requested (currently about 100), the harness
+    supplements the list from MalwareBazaar's official recent 48-hour export.
 
 .PARAMETER Skip
     Skip the newest N results before selecting samples. The API returns
     newest first and has no page/offset parameter, so this is how you reach
     later pages of a tag listing. The MalwareBazaar site shows 250 entries
     per page; e.g. msi pages 3-4 are entries 501-1000, so start with
-    -Skip 500. Skip + Limit cannot exceed 1000.
+    -Skip 500. Skip + Limit cannot exceed 1000. For -Query filetype, skip is
+    applied to the de-duplicated list merged from the API and the recent
+    48-hour export.
 
 .PARAMETER HashFile
     Text file with one SHA256 per line (blank lines and # comments ignored).
@@ -110,6 +114,11 @@
 .EXAMPLE
     # Download the password-protected ZIPs only; do not extract or stage them:
     .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 15 -DownloadOnly
+
+.EXAMPLE
+    # Get 500 EXE-filetype ZIPs without extracting them. The API returns only
+    # about 100 rows, so the recent 48-hour export supplies the rest:
+    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 500 -DownloadOnly
 
 .EXAMPLE
     # More reliable when the listing shifts: paste the SHA256 values from the
@@ -441,6 +450,12 @@ function Save-MalwareBazaarSample {
                 $script:BlockedDownloadHintShown = $true
             }
         }
+        if ($statusCode -eq 429) {
+            if (-not $script:RateLimitHintShown) {
+                Write-Note 'Hint: MalwareBazaar allows each sample to be downloaded only twice per Auth-Key per day. Requests blocked locally by endpoint protection still count. Use different/older hashes or wait for the limit to reset; re-running the same list will not work.' 'Yellow'
+                $script:RateLimitHintShown = $true
+            }
+        }
 
         if (Test-Path -LiteralPath $zipPath) {
             Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
@@ -494,6 +509,48 @@ function Save-MalwareBazaarSample {
     }
 }
 
+function Get-MalwareBazaarRecentExport {
+    $encodedKey = [uri]::EscapeDataString($script:AuthKey)
+    $uri = 'https://mb-api.abuse.ch/v2/files/exports/{0}/recent.json' -f $encodedKey
+    try {
+        $response = Invoke-RestMethod -Uri $uri -Method Get -UserAgent 'av-harness-foundation/0.1' -TimeoutSec 120
+    } catch {
+        $status = 0
+        if ($_.Exception.Response) {
+            try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        }
+        if ($status -gt 0) {
+            throw ('Could not fetch the MalwareBazaar recent export (HTTP {0}). The Auth-Key may not be accepted for the export endpoint, or the endpoint may be temporarily unavailable.' -f $status)
+        }
+        throw 'Could not fetch the MalwareBazaar recent export. Check network connectivity and the Auth-Key.'
+    }
+
+    if ($null -eq $response) { return @() }
+    if ($response.PSObject.Properties['data']) { return @($response.data) }
+    return @($response)
+}
+
+function Get-MalwareBazaarRecentFileTypeEntries {
+    param([string]$FileType)
+
+    $wanted = $FileType.ToLowerInvariant()
+    $entries = @(Get-MalwareBazaarRecentExport)
+    $matchingEntries = @()
+    foreach ($entry in $entries) {
+        if ($null -eq $entry) { continue }
+        $sha256 = ([string]$entry.sha256_hash).ToLowerInvariant()
+        if ($sha256 -notmatch '^[0-9a-f]{64}$') { continue }
+
+        $entryType = [string]$entry.file_type
+        if ([string]::IsNullOrWhiteSpace($entryType)) {
+            $entryType = [string]$entry.file_type_guess
+        }
+        if ($entryType.ToLowerInvariant() -ne $wanted) { continue }
+        $matchingEntries += $entry
+    }
+    return $matchingEntries
+}
+
 function Get-MalwareBazaarSamples {
     if ($Query -eq 'hash' -and $Skip -gt 0) {
         throw '-Skip is not valid with -Query hash.'
@@ -532,12 +589,38 @@ function Get-MalwareBazaarSamples {
         throw 'MalwareBazaar returned no samples for that query.'
     }
 
+    if ($Query -eq 'filetype' -and $data.Count -lt $fetchLimit) {
+        Write-Note ('MalwareBazaar returned {0} of {1} requested entries for get_file_type; checking the recent 48-hour export for more.' -f $data.Count, $fetchLimit) 'Yellow'
+        $exportEntries = @()
+        try {
+            $exportEntries = @(Get-MalwareBazaarRecentFileTypeEntries -FileType $QueryValue)
+        } catch {
+            Write-Note ('Recent export fallback failed: {0}' -f $_.Exception.Message) 'Yellow'
+        }
+
+        $merged = @()
+        $seen = @{}
+        foreach ($entry in @($data + $exportEntries)) {
+            if ($null -eq $entry) { continue }
+            $hash = ([string]$entry.sha256_hash).ToLowerInvariant()
+            if ($hash -notmatch '^[0-9a-f]{64}$') { continue }
+            if ($seen.ContainsKey($hash)) { continue }
+            $seen[$hash] = $true
+            $merged += $entry
+        }
+        Write-Note ('Combined filetype candidates: {0}.' -f $merged.Count) 'Gray'
+        $data = $merged
+    }
+
     if ($Query -eq 'hash') {
         $selected = @($data | Select-Object -First 1)
     } else {
         $selected = @($data | Select-Object -Skip $Skip -First $Limit)
         if ($selected.Count -eq 0) {
-            throw ('No samples left after skipping {0}.' -f $Skip)
+            throw ('No samples left after skipping {0} (only {1} candidates available).' -f $Skip, $data.Count)
+        }
+        if ($selected.Count -lt $Limit) {
+            Write-Note ('Only {0} of {1} requested samples are available for this query.' -f $selected.Count, $Limit) 'Yellow'
         }
     }
 

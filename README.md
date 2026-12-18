@@ -134,15 +134,43 @@ Unblock-File .\Invoke-AvSampleTest.ps1
 
 ## Pagination
 
-The MalwareBazaar API has no page/offset parameter. It returns the newest
-results first (maximum 1,000), so the website's pages are reproduced with
-`-Skip`:
+The MalwareBazaar API has no page/offset parameter. For `tag` and `signature`
+queries it returns the newest results first (maximum 1,000), so the website's
+pages are reproduced with `-Skip`:
 
 ```powershell
 # Site pages are 250 entries each: pages 3-4 = entries 501-1000
 .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue msi `
     -Skip 500 -Limit 500 -KeepSamples
 ```
+
+For `-Query filetype`, the community API currently returns only about 100 rows
+even when a larger `limit` is requested, even though the docs advertise up to
+1,000. Because there is no offset parameter, `-Skip` alone cannot reach older
+results; `-Skip 100` against a 100-row response leaves nothing.
+
+When the API returns fewer rows than `-Skip + -Limit`, the harness automatically
+fetches MalwareBazaar's official recent 48-hour export
+(`/v2/files/exports/<Auth-Key>/recent.json`), filters it by `file_type`, then
+merges and de-duplicates by SHA256 with the API results. `-Skip` and `-Limit`
+apply to the combined list. To get 500 EXE-filetype samples without extracting:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
+    -Limit 500 -DownloadOnly
+```
+
+If the newest 100 hashes have already hit the twice-per-day download limit,
+skip them and take the next 500 from the merged list:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
+    -Skip 100 -Limit 500 -DownloadOnly
+```
+
+If the recent export is temporarily unavailable, the harness continues with the
+API rows it already received and reports that fewer samples (or none) are
+available.
 
 For exact leftovers, put one SHA256 per line in a file:
 
@@ -175,9 +203,12 @@ A transcript is kept at `<run-id>\harness.log`.
 
 ## API key handling
 
-The key is read from `$env:MB_AUTH_KEY` (or `-AuthKey`) and sent only in the
-`Auth-Key` HTTP header. It is never written to reports or console output, and
-must never be committed to this repository.
+The key is read from `$env:MB_AUTH_KEY` (or `-AuthKey`). API queries send it in
+the `Auth-Key` HTTP header. When the recent-export fallback is used for
+`-Query filetype`, the key is placed in the official export URL path; the harness
+never prints that URL, and export errors are sanitized so the key is not echoed.
+It is never written to reports or console output and must never be committed to
+this repository or pasted into shared transcripts.
 
 If a key is ever exposed, revoke and regenerate it at
 <https://auth.abuse.ch/>.
@@ -282,6 +313,16 @@ curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
   -d "query=get_file_type&file_type=exe&limit=1"
 ```
 
+### "429 Too Many Requests" or "already been downloaded 2 times today"
+
+MalwareBazaar limits each sample to two downloads per Auth-Key per day. Every
+`get_file` request counts against that limit even if local endpoint protection
+blocks the response or the harness cannot use the ZIP, so re-running the same
+newest list keeps failing with 429 for those hashes. Use different/older hashes
+(for example `-Skip` with the filetype recent-export fallback, or `-HashFile`),
+or wait for the daily limit to reset. There is also an IP-wide daily download
+limit of about 2,000 requests per day.
+
 ### "502 Bad Gateway"
 
 The community API is known to return 502 for `get_taginfo` / `get_siginfo` /
@@ -322,8 +363,9 @@ printed by the updated script:
 
 - `unknown_auth_key` - the Auth-Key is no longer valid.
 - `file_not_found` - the sample is no longer downloadable.
-- A rate/quota message - wait before retrying; the API allows about 2,000
-  downloads per IP per day.
+- A rate/quota message (`429`) - wait before retrying, or choose other hashes.
+  Each sample can be downloaded twice per Auth-Key per day, and the IP-wide
+  limit is about 2,000 downloads per day. Requests blocked locally still count.
 
 For a first run, use a small batch such as `-Limit 5` to confirm extraction and
 scanning before downloading hundreds of samples.
