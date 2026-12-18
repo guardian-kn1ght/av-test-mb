@@ -21,7 +21,8 @@
     MalwareBazaar  Real samples; requires a free abuse.ch Auth-Key.
 
 .PARAMETER Query
-    MalwareBazaar lookup type: tag, signature, or hash (SHA256).
+    MalwareBazaar lookup type: tag, signature, filetype, or hash (SHA256).
+    Use filetype (for example exe) to filter by file type.
 
 .PARAMETER QueryValue
     Value for -Query. Defaults to the AgentTesla tag.
@@ -38,7 +39,7 @@
 
 .PARAMETER HashFile
     Text file with one SHA256 per line (blank lines and # comments ignored).
-    Bypasses the tag/signature query; requires -Provider MalwareBazaar.
+    Bypasses the tag/signature/filetype query; requires -Provider MalwareBazaar.
     Useful when you already know which hashes you have not tested yet.
 
 .PARAMETER WorkRoot
@@ -97,8 +98,8 @@
     # Add -ScanWithDefender to also scan each staged file.
 
 .EXAMPLE
-    # Download only EXE-tagged samples, starting with a small pilot batch:
-    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue exe -Limit 5 -KeepSamples
+    # Download only EXE files (file type, not tag), starting with a small pilot batch:
+    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 5 -KeepSamples
 
 .EXAMPLE
     # More reliable when the listing shifts: paste the SHA256 values from the
@@ -119,7 +120,7 @@ param(
     [ValidateSet('Eicar', 'MalwareBazaar')]
     [string]$Provider = 'Eicar',
 
-    [ValidateSet('tag', 'signature', 'hash')]
+    [ValidateSet('tag', 'signature', 'filetype', 'hash')]
     [string]$Query = 'tag',
 
     [string]$QueryValue = 'AgentTesla',
@@ -353,7 +354,16 @@ function Invoke-MbApi {
     }
 
     if ($response.query_status -ne 'ok') {
-        throw ('MalwareBazaar query failed: {0}' -f $response.query_status)
+        $queryStatus = [string]$response.query_status
+        $hint = ''
+        if ($queryStatus -eq 'error') {
+            $hint = ' For EXE files use -Query filetype -QueryValue exe instead of a tag query. If the error persists, verify the Auth-Key and query value, then retry.'
+        } elseif ($queryStatus -eq 'tag_not_found') {
+            $hint = ' Check the tag name; for file types such as EXE use -Query filetype -QueryValue exe.'
+        } elseif ($queryStatus -in @('unknown_auth_key', 'unauthorized', 'no_api_key')) {
+            $hint = ' Check or regenerate the abuse.ch Auth-Key at https://auth.abuse.ch/.'
+        }
+        throw ('MalwareBazaar query failed: {0}{1}' -f $queryStatus, $hint)
     }
     return $response.data
 }
@@ -477,6 +487,9 @@ function Get-MalwareBazaarSamples {
         }
         'signature' {
             $body = @{ query = 'get_siginfo'; signature = $QueryValue; limit = $fetchLimit }
+        }
+        'filetype' {
+            $body = @{ query = 'get_file_type'; file_type = $QueryValue; limit = $fetchLimit }
         }
         'hash' {
             if ($QueryValue -notmatch '^[A-Fa-f0-9]{64}$') {

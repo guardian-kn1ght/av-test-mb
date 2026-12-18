@@ -11,7 +11,7 @@ a safe EICAR control.
 
 ## What it does
 
-1. Queries MalwareBazaar by tag, signature, or SHA256 (or reads a hash list).
+1. Queries MalwareBazaar by tag, signature, file type, or SHA256 (or reads a hash list).
 2. Downloads the password-protected ZIPs directly from the API.
 3. Extracts them with 7-Zip or WinRAR (`infected` password).
 4. Verifies the staged file hash against the expected SHA256.
@@ -71,10 +71,11 @@ Run the safe EICAR control first:
 .\Invoke-AvSampleTest.ps1 -Provider Eicar -ScanWithDefender
 ```
 
-Set the API key for the current session only:
+Set the API key for the current session only. `-AsSecureString` keeps the pasted key from being echoed on screen:
 
 ```powershell
-$env:MB_AUTH_KEY = Read-Host 'Paste abuse.ch Auth-Key'
+$secureKey = Read-Host 'Paste abuse.ch Auth-Key' -AsSecureString
+$env:MB_AUTH_KEY = (New-Object System.Net.NetworkCredential('', $secureKey)).Password
 ```
 
 Download and stage a small batch:
@@ -84,11 +85,11 @@ Download and stage a small batch:
     -Skip 500 -Limit 500 -KeepSamples
 ```
 
-To download only EXE-tagged samples, start with a small pilot batch:
+To download only EXE files (by file type, not tag), start with a small pilot batch:
 
 ```powershell
 .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar `
-    -Query tag -QueryValue exe `
+    -Query filetype -QueryValue exe `
     -Limit 5 -KeepSamples
 ```
 
@@ -162,7 +163,8 @@ the new key at the prompt:
 
 ```powershell
 Remove-Item Env:MB_AUTH_KEY -ErrorAction SilentlyContinue
-$env:MB_AUTH_KEY = Read-Host 'Paste the NEW abuse.ch Auth-Key'
+$secureKey = Read-Host 'Paste the NEW abuse.ch Auth-Key' -AsSecureString
+$env:MB_AUTH_KEY = (New-Object System.Net.NetworkCredential('', $secureKey)).Password
 ```
 
 ## Extending for your AV
@@ -189,9 +191,9 @@ Do not change the machine-wide policy just for this harness.
 
 ### "MalwareBazaar requires an Auth-Key"
 
-`Read-Host` displays a prompt and waits for input. Paste the key **at the
-prompt** and press Enter; text placed after `Read-Host` in quotes is only the
-prompt message. Check without printing the key:
+`Read-Host -AsSecureString` prompts and waits without echoing the key. Paste the
+key **at the prompt** and press Enter; text placed after `Read-Host` in quotes is
+only the prompt message. Check without printing the key:
 
 ```powershell
 if ([string]::IsNullOrWhiteSpace($env:MB_AUTH_KEY)) { 'KEY MISSING' } else { 'KEY SET' }
@@ -212,10 +214,28 @@ curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
 A valid key returns `"query_status": "ok"`. `unknown_auth_key` means the key is
 not active and must be replaced.
 
+### `MalwareBazaar query failed: error` when using `-Query tag -QueryValue exe`
+
+MalwareBazaar can reject the literal tag `exe` with a generic `error`. Use the
+file-type query instead:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
+    -Limit 5 -KeepSamples
+```
+
+To test the file-type query directly without printing the key:
+
+```powershell
+curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
+  -H "Auth-Key: $env:MB_AUTH_KEY" `
+  -d "query=get_file_type&file_type=exe&limit=1"
+```
+
 ### "502 Bad Gateway"
 
-The community API is known to return 502 for `get_taginfo` / `get_siginfo`
-requests with `limit=1000`. The harness requests `Skip + Limit` entries, so
+The community API is known to return 502 for `get_taginfo` / `get_siginfo` /
+`get_file_type` requests with `limit=1000`. The harness requests `Skip + Limit` entries, so
 `-Skip 500 -Limit 500` triggers it. The API has no offset parameter; run the
 newest batch instead:
 
