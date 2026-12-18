@@ -152,8 +152,17 @@ results; `-Skip 100` against a 100-row response leaves nothing.
 When the API returns fewer rows than `-Skip + -Limit`, the harness automatically
 fetches MalwareBazaar's official recent 48-hour export
 (`/v2/files/exports/<Auth-Key>/recent.json`), filters it by `file_type`, then
-merges and de-duplicates by SHA256 with the API results. `-Skip` and `-Limit`
-apply to the combined list. To get 500 EXE-filetype samples without extracting:
+merges and de-duplicates by SHA256 with the API results.
+
+The 48-hour export can contain fewer than 500 EXE records (roughly 190 observed).
+If the combined list is still shorter than requested for an `exe` filetype query,
+the harness queries a list of common Windows malware signatures through
+`get_siginfo`, keeps only records whose `file_type` is `exe`, de-duplicates them
+by SHA256, and appends them until the pool reaches `-Skip + -Limit`. Signature
+entries are grouped by family rather than globally time-sorted. `-Skip` and
+`-Limit` then apply to the combined list.
+
+To get 500 EXE-filetype samples without extracting:
 
 ```powershell
 .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
@@ -161,16 +170,23 @@ apply to the combined list. To get 500 EXE-filetype samples without extracting:
 ```
 
 If the newest 100 hashes have already hit the twice-per-day download limit,
-skip them and take the next 500 from the merged list:
+skip them and take the next 500 from the combined list:
 
 ```powershell
 .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
     -Skip 100 -Limit 500 -DownloadOnly
 ```
 
+If the latest API/export rows have already been attempted and you want the
+signature-supplemented pool, skip past the ~200 API/export entries:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe `
+    -Skip 200 -Limit 500 -DownloadOnly
+```
+
 If the recent export is temporarily unavailable, the harness continues with the
-API rows it already received and reports that fewer samples (or none) are
-available.
+API rows it already received, then uses the EXE signature supplement if needed.
 
 For exact leftovers, put one SHA256 per line in a file:
 

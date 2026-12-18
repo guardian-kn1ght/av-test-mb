@@ -28,9 +28,11 @@
     Value for -Query. Defaults to the AgentTesla tag.
 
 .PARAMETER Limit
-    Maximum number of samples to acquire (1-500). For -Query filetype, if the
-    API returns fewer rows than requested (currently about 100), the harness
-    supplements the list from MalwareBazaar's official recent 48-hour export.
+    Maximum number of samples to acquire (1-500). For -Query filetype exe, if
+    the API plus the official recent 48-hour export contain fewer rows than
+    requested, the harness filters additional EXE records from common Windows
+    malware signature listings. All supplemented records are still checked to
+    have file_type 'exe'.
 
 .PARAMETER Skip
     Skip the newest N results before selecting samples. The API returns
@@ -38,8 +40,8 @@
     later pages of a tag listing. The MalwareBazaar site shows 250 entries
     per page; e.g. msi pages 3-4 are entries 501-1000, so start with
     -Skip 500. Skip + Limit cannot exceed 1000. For -Query filetype, skip is
-    applied to the de-duplicated list merged from the API and the recent
-    48-hour export.
+    applied to the de-duplicated list merged from the API, the recent 48-hour
+    export, and (for exe) the signature-listing supplement.
 
 .PARAMETER HashFile
     Text file with one SHA256 per line (blank lines and # comments ignored).
@@ -117,8 +119,14 @@
 
 .EXAMPLE
     # Get 500 EXE-filetype ZIPs without extracting them. The API returns only
-    # about 100 rows, so the recent 48-hour export supplies the rest:
+    # about 100 rows and the recent 48-hour export may contain fewer than 500
+    # EXE records, so common Windows malware signature listings supplement it:
     .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Limit 500 -DownloadOnly
+
+.EXAMPLE
+    # Skip the 100 newest EXE rows that were already downloaded and take the
+    # next 500 file-type/export/signature-supplement candidates:
+    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query filetype -QueryValue exe -Skip 100 -Limit 500 -DownloadOnly
 
 .EXAMPLE
     # More reliable when the listing shifts: paste the SHA256 values from the
@@ -700,6 +708,57 @@ function Get-MalwareBazaarRecentFileTypeEntries {
     return $matchingEntries
 }
 
+function Get-MalwareBazaarSignatureFileTypeEntries {
+    param(
+        [string]$FileType,
+        [int]$WantedCount,
+        [hashtable]$ExcludeHashes
+    )
+
+    $wanted = $FileType.Trim().ToLowerInvariant()
+    $signatures = @(
+        'AgentTesla', 'LummaStealer', 'RedLineStealer', 'AsyncRAT', 'FormBook',
+        'Remcos', 'SnakeKeylogger', 'LokiBot', 'njRAT', 'QuasarRAT',
+        'DCRat', 'Amadey', 'Smoke Loader', 'GuLoader', 'XWorm',
+        'VenomRAT', 'NanoCore', 'RaccoonStealer', 'Vidar', 'StealC',
+        'MetaStealer', 'RisePro', 'Aurora Stealer', 'Warzone RAT', 'AZORult',
+        'Pony', 'Qakbot', 'Emotet', 'TrickBot', 'Dridex',
+        'IcedID', 'Cobalt Strike', 'Meterpreter', 'Ducktail', 'MassLogger',
+        'HawkEye', 'KPOT Stealer', 'PrivateLoader', 'SocGholish', 'Latrodectus',
+        'Pikabot', 'DarkGate'
+    )
+
+    $supplement = @()
+    $queried = 0
+    $failed = 0
+    foreach ($signature in $signatures) {
+        if ($supplement.Count -ge $WantedCount) { break }
+        $queried++
+        try {
+            $rows = @(Invoke-MbApi -Body @{ query = 'get_siginfo'; signature = $signature; limit = 500 })
+        } catch {
+            $failed++
+            continue
+        }
+
+        foreach ($entry in $rows) {
+            if ($null -eq $entry) { continue }
+            $hash = ([string]$entry.sha256_hash).Trim().ToLowerInvariant()
+            if ($hash -notmatch '^[0-9a-f]{64}$') { continue }
+            if ($ExcludeHashes.ContainsKey($hash)) { continue }
+            $entryType = ([string]$entry.file_type).Trim().ToLowerInvariant()
+            if ($entryType -ne $wanted) { continue }
+
+            $ExcludeHashes[$hash] = $true
+            $supplement += $entry
+            if ($supplement.Count -ge $WantedCount) { break }
+        }
+    }
+
+    Write-Note ('Signature supplement: checked {0} common Windows malware signatures ({1} unavailable), added {2} unique file type "{3}" candidates.' -f $queried, $failed, $supplement.Count, $FileType) 'Gray'
+    return $supplement
+}
+
 function Get-MalwareBazaarSamples {
     if ($Query -eq 'hash' -and $Skip -gt 0) {
         throw '-Skip is not valid with -Query hash.'
@@ -756,6 +815,13 @@ function Get-MalwareBazaarSamples {
             if ($seen.ContainsKey($hash)) { continue }
             $seen[$hash] = $true
             $merged += $entry
+        }
+        Write-Note ('API + recent export filetype candidates: {0}.' -f $merged.Count) 'Gray'
+        if ($QueryValue.Trim().ToLowerInvariant() -eq 'exe' -and $merged.Count -lt $fetchLimit) {
+            $needed = $fetchLimit - $merged.Count
+            Write-Note ('The 48-hour export does not contain enough EXE records; supplementing {0} more from common Windows malware signature listings.' -f $needed) 'Yellow'
+            $supplement = @(Get-MalwareBazaarSignatureFileTypeEntries -FileType $QueryValue -WantedCount $needed -ExcludeHashes $seen)
+            $merged += $supplement
         }
         Write-Note ('Combined filetype candidates: {0}.' -f $merged.Count) 'Gray'
         $data = $merged
