@@ -210,7 +210,7 @@ only the prompt message. Check without printing the key:
 if ([string]::IsNullOrWhiteSpace($env:MB_AUTH_KEY)) { 'KEY MISSING' } else { 'KEY SET' }
 ```
 
-### "403 Forbidden" or `unknown_auth_key`
+### "401 Unauthorized" or `unknown_auth_key`
 
 The API did not recognize the key. It may have been revoked, regenerated, or
 copied with extra whitespace. Create a new key at <https://auth.abuse.ch/> and
@@ -224,6 +224,32 @@ curl.exe -s -X POST https://mb-api.abuse.ch/api/v1/ `
 
 A valid key returns `"query_status": "ok"`. `unknown_auth_key` means the key is
 not active and must be replaced.
+
+### Downloads fail with 403 and a Helxis / endpoint-protection block page
+
+If the output contains a block page such as:
+
+```text
+Download failed for ...: The remote server returned an error: (403) Forbidden. | Helxis Endpoint Protection
+DANGEROUS CONTENT BLOCKED
+Threat: win.Stealer.Warden
+```
+
+then the query worked, but endpoint protection on the Windows VM intercepted the
+sample download and returned its own HTTP 403 response. This is not a
+MalwareBazaar or Auth-Key failure.
+
+For sample acquisition in the isolated test VM, either:
+
+- Allow/exclude `https://mb-api.abuse.ch/api/v1/`, PowerShell
+  (`powershell.exe` / `pwsh.exe`), and `%USERPROFILE%\av-harness` in the endpoint
+  product, or temporarily pause its web/real-time protection while downloading.
+  Restore protection before scanning or testing.
+- Or acquire the password-protected ZIPs in a clean download VM without the
+  endpoint product and transfer them into the isolated test VM.
+
+Then rerun the small pilot with `-KeepSamples`. These 403s are local blocks and
+are separate from the browser-extension download test.
 
 ### `MalwareBazaar query failed: error` when using `-Query tag -QueryValue exe`
 
@@ -273,10 +299,11 @@ winget install --id 7zip.7zip -e
 The updated harness also kills a stalled WinRAR after 180 seconds and records a
 staging error instead of hanging forever.
 
-### Some downloads return 403
+### Some downloads return 403 without a local block page
 
-The harness skips samples that the download API refuses and continues. Check the
-error text printed by the updated script:
+When the response is not from local endpoint protection, the harness skips
+samples that the download API refuses and continues. Check the error text
+printed by the updated script:
 
 - `unknown_auth_key` - the Auth-Key is no longer valid.
 - `file_not_found` - the sample is no longer downloadable.

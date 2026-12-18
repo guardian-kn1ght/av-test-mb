@@ -393,6 +393,10 @@ function Save-MalwareBazaarSample {
             throw ('Server did not return a ZIP. Response: {0}' -f $message)
         }
     } catch {
+        $statusCode = 0
+        if ($_.Exception.Response) {
+            try { $statusCode = [int]$_.Exception.Response.StatusCode } catch { }
+        }
         $detail = ''
         if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
             $detail = [string]$_.ErrorDetails.Message
@@ -417,6 +421,12 @@ function Save-MalwareBazaarSample {
             $message += ' | ' + $detail
         }
         Write-Note $message 'Red'
+        if ($statusCode -eq 403 -and $detail -match '(?i)Helxis|DANGEROUS CONTENT BLOCKED|Endpoint Protection|threat was found in a file from this address') {
+            if (-not $script:BlockedDownloadHintShown) {
+                Write-Note 'Hint: The local endpoint protection blocked this download (HTTP 403), not MalwareBazaar. In the isolated test VM, allow mb-api.abuse.ch and PowerShell in the endpoint product (or temporarily pause protection during acquisition), then restore protection before testing.' 'Yellow'
+                $script:BlockedDownloadHintShown = $true
+            }
+        }
 
         if (Test-Path -LiteralPath $zipPath) {
             Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
