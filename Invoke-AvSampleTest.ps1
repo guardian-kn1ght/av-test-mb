@@ -97,6 +97,10 @@
     # Add -ScanWithDefender to also scan each staged file.
 
 .EXAMPLE
+    # Download only EXE-tagged samples, starting with a small pilot batch:
+    .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -Query tag -QueryValue exe -Limit 5 -KeepSamples
+
+.EXAMPLE
     # More reliable when the listing shifts: paste the SHA256 values from the
     # pages you still need into a file, one per line.
     .\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar -HashFile .\msi-leftovers.txt -Limit 20

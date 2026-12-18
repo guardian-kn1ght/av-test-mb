@@ -84,6 +84,14 @@ Download and stage a small batch:
     -Skip 500 -Limit 500 -KeepSamples
 ```
 
+To download only EXE-tagged samples, start with a small pilot batch:
+
+```powershell
+.\Invoke-AvSampleTest.ps1 -Provider MalwareBazaar `
+    -Query tag -QueryValue exe `
+    -Limit 5 -KeepSamples
+```
+
 Add `-ScanWithDefender` to scan each staged file, or `-ScanCommand` to invoke
 your own scanner CLI:
 
